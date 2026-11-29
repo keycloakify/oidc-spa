@@ -143,7 +143,6 @@
         "jose": "5.9.4",
         "js2mjs": "^1.0.1",
         "lint-staged": "^11.1.1",
-        "magic-string": "^0.30.19",
         "next": "16.3.4",
         "oidc-client-ts": "3.1.0",
         "parse5": "8.0.1",

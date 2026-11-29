@@ -6,6 +6,72 @@ import {
 } from "../../dist/esm/vite-plugin/react-router-framework/reactRouterDocument.mjs";
 import { parse } from "../../dist/esm/vendor/build-runtime/parse5.mjs";
 import { getProjectType } from "../../dist/esm/vite-plugin/projectType.mjs";
+import { createHandleReactRouter } from "../../dist/esm/vite-plugin/react-router-framework/handleReactRouter.mjs";
+
+for (const command of ["serve", "build"]) {
+    test(`React Router ${command} sourcemaps distinguish framework source from injected helpers`, () => {
+        const handler = createHandleReactRouter({
+            resolvedConfig: {
+                command,
+                base: "/",
+                __reactRouterPluginContext: {
+                    reactRouterConfig: { ssr: "unstable_api-only", basename: "/" }
+                }
+            },
+            oidcSpaVitePluginParams: {},
+            getClientEntrypointSource: () => ""
+        });
+        if (command === "build") {
+            handler.generateBundle.call(
+                {
+                    environment: { name: "client" },
+                    getModuleInfo: () => null,
+                    error: message => assert.fail(message)
+                },
+                {},
+                {
+                    "bootstrap.js": {
+                        type: "chunk",
+                        fileName: "bootstrap.js",
+                        moduleIds: ["\0virtual:oidc-spa/react-router-bootstrap"],
+                        imports: [],
+                        dynamicImports: []
+                    }
+                }
+            );
+        }
+        const id = "\0virtual:react-router/server-build";
+        const source = "export const entry = {module:{}};\nexport const routes = {};\n";
+        const result = handler.transform(source, id);
+        const { map, rawMappings } = result;
+        const helperId = "virtual:oidc-spa/react-router-server-helpers";
+        assert.deepEqual(new Set(map.sources), new Set([id, helperId]));
+        assert.equal(map.sourcesContent[map.sources.indexOf(id)], source);
+        const helperSource = map.sourcesContent[map.sources.indexOf(helperId)];
+        assert(helperSource.includes("function __oidcSpaDocumentEntry(entry)"));
+        assert(helperSource.includes("function __oidcSpaDocumentRoutes(routes)"));
+        for (const { source: originalSource, original } of rawMappings) {
+            if (!original) continue;
+            const content = map.sourcesContent[map.sources.indexOf(originalSource)];
+            const line = content.split("\n")[original.line - 1];
+            assert.notEqual(line, undefined, "mapping points to an existing original line");
+            assert(original.column <= line.length, "mapping points within the original line");
+        }
+        for (const name of ["__oidcSpaDocumentEntry", "__oidcSpaDocumentRoutes"]) {
+            assert(
+                rawMappings.some(mapping => mapping.name === name && mapping.source === helperId),
+                `${name} maps to its generated helper source`
+            );
+        }
+        assert(
+            rawMappings.some(
+                mapping =>
+                    mapping.name === "routes" && mapping.source === id && mapping.original.line === 2
+            ),
+            "the framework's routes export retains its original location"
+        );
+    });
+}
 
 function elements(html, tag) {
     const found = [];

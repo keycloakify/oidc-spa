@@ -16,6 +16,7 @@ const BOOTSTRAP_ID = "virtual:oidc-spa/react-router-bootstrap";
 const RESUME_ID = "virtual:oidc-spa/react-router-resume";
 const DOCUMENT_ID = "virtual:oidc-spa/react-router-document";
 const SERVER_BUILD_ID = "virtual:react-router/server-build";
+const SERVER_HELPERS_ID = "virtual:oidc-spa/react-router-server-helpers";
 
 type RouterConfig = {
     ssr: boolean | "unstable_api-only";
@@ -140,7 +141,7 @@ export const handleDocument = createRequestHandler(documentBuild, "development")
         if (id.replace(/^\0/, "") !== SERVER_BUILD_ID) return null;
         // API-only's SPA build request must not execute authenticated root loaders either.
         // Keep the original route metadata and normal .data handlers intact.
-        const ast = babelParser.parse(code, { sourceType: "module" });
+        const ast = babelParser.parse(code, { sourceType: "module", sourceFilename: id });
         let found = false;
         let foundEntry = false;
         babelTraverse(ast, {
@@ -168,11 +169,10 @@ export const handleDocument = createRequestHandler(documentBuild, "development")
             throw new Error(
                 "oidc-spa: Unsupported React Router server build: entry/routes exports not found."
             );
-        const helper = babelParser.parse(
-            `
+        const helperSource = `
 import { protectReactRouterResponse as __oidcSpaProtectResponse } from ${JSON.stringify(
-                documentRuntime
-            )};
+            documentRuntime
+        )};
 function __oidcSpaDocumentEntry(entry) {
     return { ...entry, module: { ...entry.module, default: async (...args) =>
         __oidcSpaProtectResponse(await entry.module.default(...args), ${JSON.stringify(bootstrapUrl())})
@@ -194,9 +194,13 @@ function __oidcSpaDocumentRoutes(routes) {
                 isShellRequest(args.request) ? next() : middleware(args, next))
         }
     }]));
-}`,
-            { sourceType: "module" }
-        );
+}`;
+        // These nodes originate in generated helpers, not in the framework module.
+        // Keep their locations separate so stack traces do not point into unrelated code.
+        const helper = babelParser.parse(helperSource, {
+            sourceType: "module",
+            sourceFilename: SERVER_HELPERS_ID
+        });
         ast.program.body.push(...helper.program.body);
         if (resolvedConfig.command === "build" && routerConfig.ssr === "unstable_api-only") {
             // Capture the framework's exports rather than maintaining a second
@@ -262,7 +266,11 @@ function __oidcSpaDocumentRoutes(routes) {
                 )
             );
         }
-        return babelGenerate(ast, { sourceMaps: true, sourceFileName: id }, code);
+        return babelGenerate(
+            ast,
+            { sourceMaps: true, sourceFileName: id },
+            { [id]: code, [SERVER_HELPERS_ID]: helperSource }
+        );
     }
 
     function configureServer(server: ViteDevServer): void {
