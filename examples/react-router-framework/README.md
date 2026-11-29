@@ -2,14 +2,14 @@
 
 The reference Framework-mode example: `ssr: false`, no prerendering, and a separate Express
 REST API and tRPC backend. The browser handles authentication and page rendering. This is the
-same architecture as [React Router Data mode](../react-router-data/README.md), using Framework
+same architecture as [React Router Data mode](https://github.com/keycloakify/oidc-spa/blob/main/examples/react-router-data/README.md), using Framework
 route modules, generated route types, and `clientLoader` / `clientAction` instead.
 
 Other Framework examples build on this one:
 
--   [Integrated API](../react-router-framework-integrated-api/README.md): experimental API-only
+-   [Integrated API](https://github.com/keycloakify/oidc-spa/blob/main/examples/react-router-framework-integrated-api/README.md): experimental API-only
     mode with server loaders/actions and resource routes.
--   [Prerendered frontend](../react-router-framework-prerendered/README.md): prerender public pages
+-   [Prerendered frontend](https://github.com/keycloakify/oidc-spa/blob/main/examples/react-router-framework-prerendered/README.md): prerender public pages
     and serve the frontend through a CDN, with a dedicated OIDC callback URL.
 
 ## Run locally
@@ -25,10 +25,6 @@ Open **http://app.localhost:3000**. Register **http://app.localhost:3000/** as t
 in your identity provider. In production, register the application's home URL, including its
 base path: for example `https://mycompany.com/dashboard/` when React Router's `basename` is
 `"/dashboard/"`. This reference setup does not require a callback route.
-
-From the repository root, `npm run start-react-router-framework-example` builds and installs
-the current local SDK before starting the example. The [TanStack Start demo](https://tanstack-start.oidc-spa.dev/) shows the same IAM
-providers and todo application in another supported framework.
 
 The development command runs React Router on port 3000 and Express on port 3001. Vite proxies
 `/api` to Express, preserving the browser-facing host for DPoP validation. Stopping the command
@@ -104,7 +100,7 @@ host and protocol for token/DPoP validation.
 
 ## Vercel
 
-Select `examples/react-router-framework` as the project root and use the included `vercel.json`.
+Select this example's directory as the project root and use the included `vercel.json`.
 Vercel publishes `build/client`; `api/index-vercel.ts` adapts the shared Express app to a Node
 function, and the rewrites send `/api/*` to it. The remaining frontend paths use `index.html`.
 The function loads the packaged demo `.env`; Vercel variables take precedence.

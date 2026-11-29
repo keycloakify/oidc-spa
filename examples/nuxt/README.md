@@ -1,11 +1,6 @@
 # Nuxt example
 
-The same todo application as the Vue, Next.js, and Angular examples, scaffolded with
-the official Nuxt CLI:
-
-```sh
-npm create nuxt@latest examples/nuxt -- --template v4 --no-install --no-gitInit --packageManager yarn
-```
+A Nuxt todo application with authenticated API handlers.
 
 It uses `oidc-spa/vue` and `oidc-spa/nuxt-module`, which currently requires
 `ssr: false` in `nuxt.config.ts`. Public pages and navigation render while authentication
@@ -13,15 +8,15 @@ initializes. The header waits for `isOidcReady` before showing authentication co
 
 ## Run locally
 
-Use Node.js 22.22+ and Yarn. From the repository root:
+Use Node.js 22.22 or newer. From this example's directory:
 
 ```sh
-yarn start-nuxt-example
+npm install
+npm run dev
 ```
 
-This builds oidc-spa, installs the example dependencies, copies the local library
-build into the example, and starts Nuxt at **http://app.localhost:3000**. Nuxt serves
-both the application and its APIs; there is no separate Express process.
+Open **http://app.localhost:3000**. Nuxt serves both the application and its APIs;
+there is no separate Express process.
 
 The default provider is `mock`. It starts with a signed-in admin and needs no
 external identity provider. Mock login and logout reload the app with the login
@@ -83,12 +78,10 @@ Nitro's Node server deployment.
 
 ## Build and run
 
-Inside this directory, after installing and copying the local library build:
-
 ```sh
-yarn typecheck
-yarn build
-yarn start
+npm run typecheck
+npm run build
+npm start
 ```
 
 For a deployment below a path, set `NUXT_APP_BASE_URL` (for example `/demo/`) and

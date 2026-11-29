@@ -1,7 +1,7 @@
 # React Router Framework: prerendered frontend
 
 **Register `https://your-app.example/openid-callback/` as the redirect URI in your identity
-provider. Unlike the [reference example](../react-router-framework/README.md), this variant
+provider. Unlike the [reference example](https://github.com/keycloakify/oidc-spa/blob/main/examples/react-router-framework/README.md), this variant
 uses `/openid-callback/`, rather than the application's home URL.** For development, register
 `http://app.localhost:3000/openid-callback/`.
 
@@ -10,11 +10,17 @@ Include the application's base path. With React Router's `basename: "/dashboard/
 it is relative to the application basename. Vite's `base` separately determines asset URLs.
 No application callback route is needed.
 
-See the [reference README](../react-router-framework/README.md) for installation, identity-provider
+See the [reference README](https://github.com/keycloakify/oidc-spa/blob/main/examples/react-router-framework/README.md) for installation, identity-provider
 and API configuration, and deployment. This README describes only prerendering differences.
 The backend is still the independent Express/tRPC API, and shared dependencies have identical versions.
-Run `npm run start-react-router-framework-prerendered-example` at the repository root to use
-the local SDK, or `npm install` and `npm run dev` in this directory.
+From this example's directory:
+
+```sh
+npm install
+npm run dev
+```
+
+Open **http://app.localhost:3000**.
 
 ## Differences from the reference
 
@@ -46,7 +52,7 @@ Only public routes belong in the prerender list; do not prerender private user d
 
 ## CDN routing: Vercel in this example
 
-Select `examples/react-router-framework-prerendered` as the Vercel project root. The included
+Select this example's directory as the Vercel project root. The included
 `vercel.json` serves existing prerendered HTML and assets, sends `/api/*` to the Express function,
 and falls back to `__spa-fallback.html` for other frontend requests. The `/api` and `/assets`
 namespaces are example choices; update the rules if you change them.
@@ -64,7 +70,7 @@ registration and adapt the host's routing sources/destinations as well.
 ## Combine with the integrated API
 
 Prerendering is independent of how the API is hosted. Apply these changes to
-[the integrated-API example](../react-router-framework-integrated-api/README.md) while retaining
+[the integrated-API example](https://github.com/keycloakify/oidc-spa/blob/main/examples/react-router-framework-integrated-api/README.md) while retaining
 `ssr: "unstable_api-only"`, its custom `HydratedRouter` fetch, and its `.data` / resource /
 route-discovery backend rules. The same public pages and fallback can be static while the
 Framework server executes loaders/actions. That combination inherits the integrated variant's

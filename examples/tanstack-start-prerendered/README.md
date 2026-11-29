@@ -1,7 +1,7 @@
 # TanStack Start: prerendered frontend
 
 **Register `https://your-app.example/openid-callback/` as the redirect URI in your identity
-provider. Unlike the [standard SSR example](../tanstack-start/README.md), this example uses
+provider. Unlike the [standard SSR example](https://github.com/keycloakify/oidc-spa/blob/main/examples/tanstack-start/README.md), this example uses
 `/openid-callback/`, rather than the application's home URL.** For local development, register
 `http://app.localhost:3000/openid-callback/`.
 
@@ -10,13 +10,19 @@ Include the application's deployment base in this URL. For example, with Vite's 
 `https://mycompany.com/dashboard/openid-callback/`. Keep `redirectUriPath: "/openid-callback/"`;
 it is relative to Vite's `base`.
 
-Start with the [reference example's README](../tanstack-start/README.md) for installation,
+Start with the [reference example's README](https://github.com/keycloakify/oidc-spa/blob/main/examples/tanstack-start/README.md) for installation,
 provider configuration, API authorization, and the todo app. This README covers only the changes
 needed to prerender the frontend and serve it through a CDN. The dependency versions are identical. See the
 [reference live demo](https://tanstack-start.oidc-spa.dev/) for the app itself.
 
-To run against the current repository source, run
-`npm run start-tanstack-start-prerendered-example` from the repository root.
+From this example's directory:
+
+```sh
+npm install
+npm run dev
+```
+
+Open **http://app.localhost:3000**.
 
 ## What changes
 
@@ -72,4 +78,4 @@ NITRO_PRESET=vercel npm run build
 Inspect `.vercel/output/static/index.html`, `inactivity-logout/index.html`, and `_shell.html`.
 `vite preview` previews Nitro's server; it does not apply Vercel's CDN rules. Use a Vercel preview
 deployment to verify the platform routing. Authentication and API configuration follow the
-[reference README](../tanstack-start/README.md); remember to use this example's callback URI.
+[reference README](https://github.com/keycloakify/oidc-spa/blob/main/examples/tanstack-start/README.md); remember to use this example's callback URI.

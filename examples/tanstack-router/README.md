@@ -1,25 +1,21 @@
 # oidc-spa + TanStack Router
 
 A minimal Vite SPA with TanStack Router, an Express REST API, and tRPC. Both APIs
-share authentication and todo storage. Bootstrapped with the TanStack CLI:
-
-```sh
-npx @tanstack/cli create tanstack-router --router-only --build-tool vite --blank
-```
+share authentication and todo storage.
 
 ## Run locally
 
-Use Node.js 22.22+ and Yarn. From the repository root:
+Use Node.js 22.22 or newer. From this example's directory:
 
 ```sh
-yarn
-yarn start-tanstack-router-example
+npm install
+npm run dev
 ```
 
-This uses the workspace build of oidc-spa. Open **http://app.localhost:3000**.
-Vite serves the SPA and proxies `/api` to the Express server on port 3001.
+Open **http://app.localhost:3000**. Vite serves the SPA and proxies `/api` to the
+Express server on port 3001. The development command starts both processes.
 
-In the tracked `.env`, choose `VITE_OIDC_PROVIDER`: `Keycloak`, `Keycloak2`
+In the included `.env`, choose `VITE_OIDC_PROVIDER`: `Keycloak`, `Keycloak2`
 (introspection), `Auth0`, `EntraID`, or `mock`. Mock mode starts with a signed-in
 admin without an identity provider.
 
@@ -75,9 +71,9 @@ keep the SPA and replace the example API calls with requests to that backend.
 ## Build and run
 
 ```sh
-yarn typecheck
-yarn build
-yarn start
+npm run typecheck
+npm run build
+npm start
 ```
 
 The build produces static files in `dist/client` and a Node server in `dist/server`.
@@ -112,7 +108,7 @@ the production dependencies from `package.json`, plus its environment variables.
 
 ## Deploy on Vercel
 
-1. Set the project root to `examples/tanstack-router`.
+1. Set the project root to this example's directory.
 2. The committed `.env` supplies the demo provider defaults. Override provider
    variables in Vercel before building when needed. Register the deployed origin
    and redirect URL with your provider. Public settings are embedded at build time,

@@ -7,7 +7,7 @@ Public pages render on each request. Protected pages render in the browser after
 check. API routes and server functions run in the same application.
 
 For a static prerendered frontend served by a CDN, see the
-[prerendered example](../tanstack-start-prerendered/README.md).
+[prerendered example](https://github.com/keycloakify/oidc-spa/blob/main/examples/tanstack-start-prerendered/README.md).
 
 ## Run locally
 
@@ -25,12 +25,6 @@ Choose `OIDC_PROVIDER` and its corresponding settings in `.env`. The example sup
 Auth0, Microsoft Entra ID, and mock mode. Set `OIDC_PROVIDER=mock` to try it without an identity
 provider; the mock user is an admin. The `app.localhost` development hostname is needed for
 Auth0; other providers can also use `localhost` if their registered redirect URI matches.
-
-To use the current oidc-spa repository source, run this from the repository root:
-
-```sh
-npm run start-tanstack-start-example
-```
 
 ## Integration
 
@@ -71,7 +65,7 @@ npm run preview
 The build command is `vite build && tsc --noEmit`. Locally, Nitro produces its standard Node
 server output in `.output`; you can run it directly with `node .output/server/index.mjs`.
 
-For Vercel, import the repository with `examples/tanstack-start` as the project root.
+For Vercel, deploy this example's directory as the project root.
 `vercel.json` matches the official CLI scaffold and selects the `tanstack-start` framework.
 Vercel and Nitro detect the deployment environment automatically; no custom build command,
 rewrites, or `NITRO_PRESET` setting is needed. To inspect a Vercel build locally:

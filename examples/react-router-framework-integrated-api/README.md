@@ -1,14 +1,20 @@
 # React Router Framework: integrated API
 
-Start with the [reference Framework example](../react-router-framework/README.md) for installation,
+Start with the [reference Framework example](https://github.com/keycloakify/oidc-spa/blob/main/examples/react-router-framework/README.md) for installation,
 identity-provider setup, authentication, and the todo app. This example changes the backend
 integration: React Router hosts the API and runtime server loaders/actions in the same project.
 Dependency versions shared by the examples are identical.
 
 The registered redirect URI remains the application's **home URL**, for example
 `http://app.localhost:3000/`, or `https://mycompany.com/dashboard/` with basename `/dashboard/`.
-To use the current repository SDK, run `npm run start-react-router-framework-integrated-api-example`
-from the repository root. In this directory, use `npm install`, then `npm run dev`.
+From this example's directory:
+
+```sh
+npm install
+npm run dev
+```
+
+Open **http://app.localhost:3000**.
 
 ## Differences from the reference
 
@@ -43,8 +49,7 @@ npm start
 ```
 
 `npm start` uses the built-in `react-router-serve` CLI; `PORT` changes its listening port.
-It serves the frontend files and the generated backend. On Vercel, choose
-`examples/react-router-framework-integrated-api` as the project root. Deployment routing is
+It serves the frontend files and the generated backend. On Vercel, choose this example's directory as the project root. Deployment routing is
 owned by `vercel.json`; adapt it when changing API paths, assets, the basename or route discovery.
 See [api/README.md](api/README.md). Other adapters need equivalent request dispatch.
 
@@ -64,7 +69,7 @@ custom fetch's bearer header, so authenticated server-loader prefetching is not 
 
 ## Combine with prerendering
 
-Follow [the prerendered variant](../react-router-framework-prerendered/README.md): select public
+Follow [the prerendered variant](https://github.com/keycloakify/oidc-spa/blob/main/examples/react-router-framework-prerendered/README.md): select public
 paths in `prerender`, use `redirectUriPath: "/openid-callback/"`, register that callback URL, and
 serve `__spa-fallback.html` for it and other frontend misses. Keep this example's API-only mode,
 custom client fetch, and backend rewrites. Selected public pages can render at build time while

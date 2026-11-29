@@ -1,8 +1,7 @@
 # Angular + Express example
 
-An Angular port of `examples/tanstack-start` and `examples/next`, with the same pages, user profiles,
-provider choices, dark styling and todo storage. Angular calls an ordinary Express REST API using
-`HttpClient`; frontend response types are declared independently of the backend.
+An Angular todo application with user profiles, multiple identity providers, and an Express REST API.
+Angular uses `HttpClient`; frontend response types are declared independently of the backend.
 
 The Angular integration can be used with an existing, independently maintained API. The Express
 backend is included to make this demo runnable and illustrate token validation with `oidc-spa/server`.
@@ -15,21 +14,18 @@ initializes. The header waits for `isOidcReady` before showing authentication co
 
 Use Node.js 24 LTS, or a version supported by `package.json`.
 
-From the repository root, build oidc-spa and start the Angular example:
+From this example's directory:
 
 ```sh
-yarn install
-yarn start-angular-example
+npm install
+npm run dev
 ```
 
-The repository command builds oidc-spa and copies the workspace build into the example. To use the
-published `oidc-spa@next` package instead, run `yarn install` and `yarn dev` from `examples/angular`.
-
-Open <http://app.localhost:3000>. npm and pnpm work too. The development command starts Angular CLI on
+Open <http://app.localhost:3000>. The development command starts Angular CLI on
 port 3000 and Express on port 3001. Angular proxies `/api/**` to Express, so browser requests use the
 same origin. Keep port 3000 free when running this example.
 
-In the tracked `.env` file, choose `OIDC_PROVIDER` and configure the matching variables:
+In the included `.env` file, choose `OIDC_PROVIDER` and configure the matching variables:
 `Keycloak`, `Keycloak2` (introspection), `Auth0`, `EntraID`, or `mock`.
 `OIDC_PROVIDER=mock` starts with a signed-in mock admin without an identity provider. Mock mode is only
 for development.
@@ -138,10 +134,10 @@ with the actual public request host and protocol.
 ## Checks and production
 
 ```sh
-yarn typecheck
-yarn format:check
-yarn build
-yarn start
+npm run typecheck
+npm run format:check
+npm run build
+npm start
 ```
 
 `build:client` runs Angular CLI and writes the static SPA to `dist/client`. `build:server` typechecks
@@ -167,7 +163,7 @@ as `favicon.ico` and `userPictureFallback.svg` keep their original names and req
 
 ## Deploy on Vercel
 
-1. Set the project root to `examples/angular`.
+1. Set the project root to this example's directory.
 2. Use the committed `.env` for the demo provider defaults, or override settings in Vercel's
    environment variables. Register the deployed origin and redirect URL with the selected provider.
 3. Set `KV_REST_API_URL` and `KV_REST_API_TOKEN` in Vercel for persistent todos; the deployed

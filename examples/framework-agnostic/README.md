@@ -1,27 +1,20 @@
 # Framework-agnostic adapter — Vue example
 
-The same todo app as `examples/tanstack-router`, implemented with Vue and Vue Router.
+A todo application built with Vue and Vue Router.
 It uses `oidc-spa/client`; all Vue-specific authentication utilities are
 implemented locally in `src/oidc.ts`.
 
 ## Run locally
 
-Use Node.js 22.22+ and Yarn. From the repository root:
+Use Node.js 22.22 or newer. From this example's directory:
 
 ```sh
-yarn start-framework-agnostic-example
+npm install
+npm run dev
 ```
 
-This builds the library, installs the example dependencies, copies the local build
-into the example, and starts Vite and Express. Open **http://app.localhost:3000**.
+Open **http://app.localhost:3000**. The development command starts Vite and Express;
 Vite proxies `/api` to port 3001.
-
-To run against the published library instead, start inside this directory:
-
-```sh
-yarn
-yarn dev
-```
 
 Set `VITE_OIDC_PROVIDER=mock` in `.env` to explore as a signed-in admin without an
 external identity provider. Logout and login reload the app with the mock login
@@ -95,9 +88,9 @@ already have a backend, replace these example API calls with your own.
 ## Build and run
 
 ```sh
-yarn typecheck
-yarn build
-yarn start
+npm run typecheck
+npm run build
+npm start
 ```
 
 The build produces static files in `dist/client` and a Node server in `dist/server`.
@@ -132,7 +125,7 @@ the production dependencies from `package.json`, plus its environment variables.
 
 ## Deploy on Vercel
 
-1. Set the project root to `examples/framework-agnostic`.
+1. Set the project root to this example's directory.
 2. The committed `.env` supplies the demo provider defaults. Override provider
    variables in Vercel before building when needed. Register the deployed origin
    and redirect URL with your provider. Public settings are embedded at build time,

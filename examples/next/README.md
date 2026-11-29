@@ -1,8 +1,7 @@
 # Next.js example
 
-A minimal Next.js App Router port of `examples/tanstack-start`, with the same user models,
-provider choices, dark styling, and todo storage. The todo list has two implementations: tRPC and
-Next.js Route Handlers with ordinary `fetch`.
+A Next.js App Router todo application with user profiles and multiple identity providers.
+The todo list has two implementations: tRPC and Next.js Route Handlers with ordinary `fetch`.
 
 Next.js renders public content on the server, with a backend in the same project. Authentication and
 session restoration happen in the browser. Initialization gates surround the authentication-dependent
@@ -28,17 +27,15 @@ validation implementation.
 Use Node.js 24 LTS (minimum 20.19).
 
 ```sh
-yarn install
-yarn dev
+npm install
+npm run dev
 ```
 
-Open <http://app.localhost:3000>. npm and pnpm work too.
-In the tracked `.env` file, choose `NEXT_PUBLIC_OIDC_PROVIDER` and configure the matching variables.
+Open <http://app.localhost:3000>.
+In the included `.env` file, choose `NEXT_PUBLIC_OIDC_PROVIDER` and configure the matching variables.
 The options are `Keycloak`, `Keycloak2` (introspection), `Auth0`, `EntraID`, and `mock`. Set
 `NEXT_PUBLIC_OIDC_PROVIDER=mock` to start as a signed-in mock admin without an identity provider.
 Restart the dev server after changing these settings.
-
-To use local oidc-spa source, run `yarn start-next-example` from the repository root.
 
 ## Integration
 
@@ -134,11 +131,10 @@ See the [oidc-spa documentation](https://docs.oidc-spa.dev/) for more details.
 ## Checks and production
 
 ```sh
-yarn typecheck
-yarn lint
-yarn build
-yarn start
+npm run typecheck
+npm run lint
+npm run build
+npm start
 ```
 
 Direct dependencies, including the oidc-spa v11 release candidate, are pinned.
-No lockfile or package manager is imposed.

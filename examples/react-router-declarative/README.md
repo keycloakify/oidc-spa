@@ -1,25 +1,21 @@
 # oidc-spa + React Router · Declarative mode
 
 A minimal Vite SPA with React Router declarative mode, an Express REST API, and tRPC.
-Both APIs share authentication and todo storage. Bootstrapped with the Vite CLI:
-
-```sh
-npm create vite@latest react-router-declarative -- --template react-ts
-```
+Both APIs share authentication and todo storage.
 
 ## Run locally
 
-Use Node.js 22.22+ and Yarn:
+Use Node.js 22.22 or newer. From this example's directory:
 
 ```sh
-yarn
-yarn dev
+npm install
+npm run dev
 ```
 
 Open **http://app.localhost:3000**. Vite serves the SPA and proxies `/api` to Express
 on port 3001. Both processes run with one development command.
 
-In the tracked `.env`, choose `VITE_OIDC_PROVIDER`: `Keycloak`, `Keycloak2`
+In the included `.env`, choose `VITE_OIDC_PROVIDER`: `Keycloak`, `Keycloak2`
 (introspection), `Auth0`, `EntraID`, or `mock`. Mock mode starts with a signed-in
 admin without an identity provider.
 
@@ -28,9 +24,6 @@ them; rebuild for production. `server/oidc.ts` reads its settings from `process.
 Local development, the Node production server, and the Vercel function load `.env`.
 Existing environment variables take precedence over the file. Introspection secrets
 and KV credentials have no `VITE_` prefix and stay on the server.
-
-To use local oidc-spa source, run `yarn start-react-router-declarative-example` from
-the repository root.
 
 ## Pages and integration
 
@@ -83,9 +76,9 @@ the SPA and replace the example API calls with requests to that backend.
 ## Build and run
 
 ```sh
-yarn typecheck
-yarn build
-yarn start
+npm run typecheck
+npm run build
+npm start
 ```
 
 The build produces static files in `dist/client` and a Node server in `dist/server`.
@@ -120,7 +113,7 @@ the production dependencies from `package.json`, plus its environment variables.
 
 ## Deploy on Vercel
 
-1. Set the project root to `examples/react-router-declarative`.
+1. Set the project root to this example's directory.
 2. The committed `.env` supplies the demo provider defaults. Override provider
    variables in Vercel before building when needed. Register the deployed origin
    and redirect URL with your provider. Public settings are embedded at build time,
