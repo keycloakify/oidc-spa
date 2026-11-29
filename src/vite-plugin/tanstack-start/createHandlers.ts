@@ -3,7 +3,6 @@ import type { Handlers, HandlerFactoryParams } from "../handlers";
 import { createHandleTanStackStartServerEntrypoint } from "./createHandleTanStackStartServerEntrypoint";
 import { createHandleTanstackStartClientOutput } from "./handleTanstackStartClientOutput";
 import { createHandleTanstackStartRuntimeConfigs } from "./handleTanstackStartRuntimeConfigs";
-import { transformCreateFileRoute } from "./transformTanstackRouterCreateFileRoute";
 
 export function createTanstackStartHandlers(params: HandlerFactoryParams): Handlers {
     const { resolvedConfig, oidcSpaVitePluginParams } = params;
@@ -52,9 +51,6 @@ export function createTanstackStartHandlers(params: HandlerFactoryParams): Handl
             if (clientSource !== null) return clientSource;
 
             return serverEntrypoint.load_handleServerEntrypoint({ id, pluginContext: this });
-        },
-        transform(code, id) {
-            return transformCreateFileRoute({ code, id });
         },
         buildStart: clientOutput?.buildStart,
         generateBundle: clientOutput?.generateBundle,

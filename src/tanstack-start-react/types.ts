@@ -241,6 +241,7 @@ export namespace RuntimeConfigs {
 export type OidcSpaUtils<User_client, User_server> = {
     useOidc: UseOidc<User_client>;
     getOidc: GetOidc<User_client>;
+    /** Set `ssr: false` on the route or layout that uses this client-only guard. */
     enforceLogin: (loaderContext: TanStackRouterLoaderContextLike) => Promise<void | never>;
 } & (User_server extends undefined
     ? {}

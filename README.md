@@ -147,6 +147,7 @@ const getTodos = createServerFn({ method: "GET" })
     });
 
 export const Route = createFileRoute("/todos")({
+    ssr: false,
     beforeLoad: enforceLogin,
     loader: () => getTodos(),
     component: RouteComponent

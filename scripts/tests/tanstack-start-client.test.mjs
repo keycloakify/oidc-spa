@@ -538,7 +538,7 @@ for (const href of ["/public", "/private?tab=profile#details"]) {
     });
 }
 
-test("SSR keeps authentication pending and protected routes retain their client-only marker", async () => {
+test("SSR keeps authentication pending and rejects the client-only login guard", async () => {
     const f = fixture({ browser: false });
     const utils = f.createUtils();
     assert.equal(f.render(utils.useOidc).isOidcReady, false);
@@ -547,8 +547,7 @@ test("SSR keeps authentication pending and protected routes retain their client-
     assert.equal(f.record.coreCalls, 0);
     assert.equal(f.record.envCalls, 0);
     await assert.rejects(utils.getOidc(), /can't be used on the server/);
-    await assert.rejects(utils.enforceLogin(navigation()), /cannot be used on the server/);
-    assert.equal(f.__disableSsrIfLoginEnforced({ beforeLoad: utils.enforceLogin }).ssr, false);
+    await assert.rejects(utils.enforceLogin(navigation()), /cannot be used on the server.*ssr: false/);
 });
 
 test("mock mode uses the unified API without automatic login", async () => {

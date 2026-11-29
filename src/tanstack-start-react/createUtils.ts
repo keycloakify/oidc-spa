@@ -23,7 +23,6 @@ import { getRequest, setResponseHeader, setResponseStatus } from "@tanstack/reac
 //import { getRequest, setResponseHeader, setResponseStatus } from "@tanstack/react-start-server";
 import { toFullyQualifiedUrl } from "../tools/toFullyQualifiedUrl";
 import { getHomeUrlAndValidRedirectUri } from "../core/earlyInit_homeUrlAndValidRedirectUri";
-import { BEFORE_LOAD_FN_BRAND_PROPERTY_NAME } from "./disableSsrIfLoginEnforced";
 import type { MaybeAsync } from "../tools/MaybeAsync";
 import { createObjectThatThrowsIfAccessed } from "../tools/createObjectThatThrowsIfAccessed";
 import { publicEnvNames, toRedactEnvNames } from "virtual:oidc-spa/tanstack-start-public-env";
@@ -894,8 +893,6 @@ export function createUtils<User_client, User_server>(params: {
                 }
             }
         }
-
-        enforceLogin[BEFORE_LOAD_FN_BRAND_PROPERTY_NAME] = true;
 
         return { useOidc, getOidc, enforceLogin };
     })();

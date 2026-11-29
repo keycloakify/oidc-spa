@@ -104,7 +104,7 @@ for (const command of ["serve", "build"]) {
                 'import {createFileRoute} from "@tanstack/react-router"; export const Route = createFileRoute("/")({beforeLoad: () => {}});',
                 join(f.root, "src/route.tsx")
             );
-            assert.match(transformed.code, /__disableSsrIfLoginEnforced/);
+            assert.equal(transformed, null);
         }
     });
 }
