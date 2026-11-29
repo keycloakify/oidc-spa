@@ -7,7 +7,7 @@ import {
     type ActionFunctionArgs
 } from "react-router";
 import { fetchWithAuth } from "~/oidc";
-import type { TodoItem } from "../../../server/data/todos";
+import type { TodoItem } from "../../server/data/todos";
 
 export async function loader(): Promise<TodoItem[]> {
     const response = await fetchWithAuth("/api/todos");

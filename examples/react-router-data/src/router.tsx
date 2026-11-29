@@ -20,10 +20,10 @@ export const router = createBrowserRouter([
                     }
                 ],
                 children: [
-                    { path: "todo-list-trpc", lazy: () => import("./pages/protected/TodoListTrpc") },
-                    { path: "todo-list-api", lazy: () => import("./pages/protected/TodoListApi") },
-                    { path: "todo-list-admin", lazy: () => import("./pages/protected/TodoListAdmin") },
-                    { path: "account", lazy: () => import("./pages/protected/Account") }
+                    { path: "todo-list-trpc", lazy: () => import("./pages/TodoListTrpc") },
+                    { path: "todo-list-api", lazy: () => import("./pages/TodoListApi") },
+                    { path: "todo-list-admin", lazy: () => import("./pages/TodoListAdmin") },
+                    { path: "account", lazy: () => import("./pages/Account") }
                 ]
             },
             { path: "*", Component: NotFound }

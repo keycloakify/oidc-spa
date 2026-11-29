@@ -9,10 +9,10 @@ import NotFound from "./pages/NotFound";
 
 const LoginRequired = withLoginEnforced({ component: Outlet });
 
-const TodoListTrpc = lazy(() => import("./pages/protected/TodoListTrpc"));
-const TodoListApi = lazy(() => import("./pages/protected/TodoListApi"));
-const TodoListAdmin = lazy(() => import("./pages/protected/TodoListAdmin"));
-const Account = lazy(() => import("./pages/protected/Account"));
+const TodoListTrpc = lazy(() => import("./pages/TodoListTrpc"));
+const TodoListApi = lazy(() => import("./pages/TodoListApi"));
+const TodoListAdmin = lazy(() => import("./pages/TodoListAdmin"));
+const Account = lazy(() => import("./pages/Account"));
 
 export function App() {
     return (

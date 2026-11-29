@@ -1,15 +1,21 @@
 import { useEffect, useState, type SubmitEvent } from "react";
-import { trpc } from "~/trpc";
-import type { TodoItem } from "../../../server/data/todos";
+import { fetchWithAuth } from "~/oidc";
+import type { TodoItem } from "../../server/data/todos";
 
-export default function TodoListTrpcPage() {
+async function getTodos(): Promise<TodoItem[]> {
+    const response = await fetchWithAuth("/api/todos");
+
+    return response.json();
+}
+
+export default function TodoListApiPage() {
     const [todos, setTodos] = useState<TodoItem[]>();
     const [newTodo, setNewTodo] = useState("");
     const [isSubmitting, setIsSubmitting] = useState(false);
 
     useEffect(() => {
         let active = true;
-        trpc.todos.list.query().then(todos => {
+        getTodos().then(todos => {
             if (active) setTodos(todos);
         });
         return () => {
@@ -21,16 +27,21 @@ export default function TodoListTrpcPage() {
         event.preventDefault();
         if (isSubmitting || newTodo.trim() === "") return;
         setIsSubmitting(true);
-        await trpc.todos.add.mutate(newTodo);
+        await fetchWithAuth("/api/todos", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ name: newTodo })
+        });
+
         setNewTodo("");
-        setTodos(await trpc.todos.list.query());
+        setTodos(await getTodos());
         setIsSubmitting(false);
     }
 
     return (
         <>
-            <h1>Todo List (tRPC)</h1>
-            <p>Your personal todo list, backed by tRPC.</p>
+            <h1>Todo List (API)</h1>
+            <p>Your personal todo list, backed by Express handlers.</p>
             {todos === undefined ? (
                 <p>Loading todos...</p>
             ) : (
