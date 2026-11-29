@@ -13,7 +13,7 @@
         "test:authorization-callbacks": "node --test scripts/tests/authorization-callbacks.test.mjs",
         "test:vite-plugin-handlers": "node --test scripts/tests/vite-plugin-handlers.test.mjs",
         "test:react-router-bootstrap": "node --test scripts/tests/react-router-bootstrap.test.mjs scripts/tests/react-router-bootstrap.integration.mjs scripts/tests/react-router-resources.test.mjs",
-        "test:react-router-example": "node --test scripts/tests/react-router-example.integration.mjs",
+        "test:react-router-example": "node --test scripts/tests/react-router-example.integration.mjs scripts/tests/react-router-spa-examples.integration.mjs",
         "test:react-nextjs": "tsc --project tests/react-nextjs/tsconfig.json && node --test scripts/tests/nextjs-plugin.test.mjs",
         "test:framework-agnostic": "node --test scripts/tests/framework-agnostic.test.mjs && tsc --project tests/framework-agnostic/tsconfig.json",
         "test:vue": "node --test scripts/tests/vue.test.mjs && vue-tsc --project tests/vue/tsconfig.json",
@@ -35,7 +35,9 @@
         "start-tanstack-router-example": "bash ./scripts/start-example.sh tanstack-router dev",
         "start-framework-agnostic-example": "bash ./scripts/start-example.sh framework-agnostic dev",
         "start-vue-example": "bash ./scripts/start-example.sh vue dev",
-        "start-nuxt-example": "bash ./scripts/start-example.sh nuxt dev"
+        "start-nuxt-example": "bash ./scripts/start-example.sh nuxt dev",
+        "start-react-router-framework-integrated-api-example": "bash ./scripts/start-example.sh react-router-framework-integrated-api dev",
+        "start-react-router-framework-prerendered-example": "bash ./scripts/start-example.sh react-router-framework-prerendered dev"
     },
     "lint-staged": {
         "*.{ts,tsx,json,md}": [

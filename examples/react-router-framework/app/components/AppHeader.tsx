@@ -15,7 +15,6 @@ export function AppHeader() {
                     <NavLink to="/" end>
                         Home
                     </NavLink>
-                    <NavLink to="/todo-list">Todos · Loaders</NavLink>
                     <NavLink to="/todo-list-api">Todos · API</NavLink>
                     <NavLink to="/todo-list-trpc">Todos · tRPC</NavLink>
                     {isUserLoggedIn && user.canSeeAdminNavigation && (

@@ -11,7 +11,7 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const repository = fileURLToPath(new URL("../../", import.meta.url));
-const example = join(repository, "examples/react-router-framework");
+const example = join(repository, "examples/react-router-framework-integrated-api");
 const { createTRPCClient, httpBatchLink } = createRequire(join(example, "package.json"))("@trpc/client");
 
 async function freePort() {
@@ -84,7 +84,7 @@ async function start(root, production) {
 async function exercise(origin, label) {
     const headers = { Authorization: "Bearer mock-access-token" };
     const request = (path, options) => fetch(origin + path, { redirect: "manual", ...options });
-    for (const path of ["/api/todos", "/todo-list.data"]) {
+    for (const path of ["/api/todos", "/todo-list-server-loader.data"]) {
         assert.equal((await request(path)).status, 401, path);
     }
     let response = await request("/api/todos", { headers: { ...headers, Accept: "text/html" } });
@@ -115,13 +115,13 @@ async function exercise(origin, label) {
     }
     const anonymous = createTRPCClient({ links: [httpBatchLink({ url: origin + "/api/trpc" })] });
     await assert.rejects(anonymous.todos.list.query(), error => error.data?.code === "UNAUTHORIZED");
-    response = await request("/todo-list.data", {
+    response = await request("/todo-list-server-loader.data", {
         method: "POST",
         headers: { ...headers, Origin: origin, "Content-Type": "application/x-www-form-urlencoded" },
         body: new URLSearchParams({ todo: `${label} NATIVE WRITE` })
     });
     assert.equal(response.status, 200, await response.clone().text());
-    const native = await request("/todo-list.data", { headers });
+    const native = await request("/todo-list-server-loader.data", { headers });
     assert.equal(native.status, 200);
     const serialized = await native.text();
     assert.ok(serialized.includes(`${label} API WRITE`));
@@ -134,7 +134,7 @@ async function exercise(origin, label) {
 }
 
 test(
-    "Framework example: native, JSON and tRPC transports share authentication and data",
+    "Integrated Framework example: native, JSON and tRPC transports share authentication and data",
     { timeout: 120_000 },
     async t => {
         const root = await mkdtemp(join(tmpdir(), "oidc-rr-three-"));
@@ -169,10 +169,10 @@ test(
             try {
                 await exercise(server.origin, "DEV");
                 for (const path of [
-                    "/todo-list",
+                    "/todo-list-server-loader",
                     "/todo-list-api",
                     "/todo-list-trpc",
-                    "/openid-callback/"
+                    "/unknown-page"
                 ]) {
                     const response = await fetch(server.origin + path, {
                         redirect: "manual",
@@ -208,12 +208,12 @@ test(
                 });
                 for (const path of [
                     "/",
-                    "/todo-list",
+                    "/todo-list-server-loader",
                     "/todo-list-api",
                     "/todo-list-trpc",
                     "/todo-list-admin",
                     "/account",
-                    "/openid-callback/"
+                    "/unknown-page"
                 ]) {
                     const response = await fetch(server.origin + path, {
                         redirect: "manual",
@@ -227,7 +227,7 @@ test(
                         "page requests return the build-time document verbatim"
                     );
                 }
-                const head = await fetch(server.origin + "/todo-list", { method: "HEAD" });
+                const head = await fetch(server.origin + "/todo-list-server-loader", { method: "HEAD" });
                 assert.equal(head.status, 200);
                 assert.equal(await head.text(), "");
                 const bootstrap = html.match(/src="([^"]*oidc-spa-bootstrap[^"]*)"/)[1];

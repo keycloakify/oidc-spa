@@ -10,7 +10,7 @@ export function meta() {
         { title: "oidc-spa + React Router" },
         {
             name: "description",
-            content: "A minimal React Router app with oidc-spa and native server loaders and actions."
+            content: "A Framework SPA with client loaders, an Express REST API, and tRPC."
         }
     ];
 }

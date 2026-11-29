@@ -1,51 +1,38 @@
-import { Form, useNavigation } from "react-router";
 import type { Route } from "./+types/todo-list-admin";
-import { z } from "zod";
-import { getUser } from "~/.server/oidc";
-import { getTodosStore } from "~/.server/data/todos";
+import { Form, useLoaderData, useNavigation, useRouteError } from "react-router";
+import { TRPCClientError } from "@trpc/client";
+import { trpc } from "~/trpc";
 
-export function headers() {
-    return { "Cache-Control": "no-store" };
+export function clientLoader() {
+    return trpc.todos.listAllUserTodos.query();
 }
 
-export async function loader({ request }: Route.LoaderArgs) {
-    const user = await getUser(request);
-    if (!user.isAdmin) {
-        throw new Response("You need the admin role to view this page.", { status: 403 });
-    }
-    return { usersTodos: await getTodosStore().readAllTodos() };
-}
-
-export async function action({ request }: Route.ActionArgs) {
-    const user = await getUser(request);
-    if (!user.isAdmin) {
-        throw new Response("You need the admin role to delete todos.", { status: 403 });
-    }
-
+export async function clientAction({ request }: Route.ClientActionArgs) {
     const formData = await request.formData();
-    const input = z
-        .object({
-            userId: z.string().min(1),
-            todoId: z.coerce.number().int()
-        })
-        .safeParse(Object.fromEntries(formData));
-    if (!input.success) {
-        throw new Response("Invalid todo.", { status: 400 });
-    }
-
-    const store = getTodosStore();
-    const userTodos = (await store.readAllTodos()).find(({ userId }) => userId === input.data.userId);
-    if (userTodos === undefined) {
-        throw new Response("User not found.", { status: 404 });
-    }
-    await store.updateTodos({
-        userId: input.data.userId,
-        todos: userTodos.todos.filter(todo => todo.id !== input.data.todoId)
+    await trpc.todos.delete.mutate({
+        userId: String(formData.get("userId") ?? ""),
+        todoId: Number(formData.get("todoId"))
     });
     return null;
 }
 
-export default function TodoListAdminPage({ loaderData: { usersTodos } }: Route.ComponentProps) {
+export function ErrorBoundary() {
+    const error = useRouteError();
+    if (!(error instanceof TRPCClientError) || error.data?.code !== "FORBIDDEN") throw error;
+    return <AccessDenied />;
+}
+
+function AccessDenied() {
+    return (
+        <>
+            <h1>Access denied</h1>
+            <p>You need the admin role to view this page.</p>
+        </>
+    );
+}
+
+export default function TodoListAdmin() {
+    const usersTodos = useLoaderData<typeof clientLoader>();
     const isDeleting = useNavigation().state !== "idle";
 
     return (

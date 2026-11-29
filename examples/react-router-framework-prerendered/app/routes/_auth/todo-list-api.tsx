@@ -1,38 +1,29 @@
+import type { Route } from "./+types/todo-list-api";
 import { useEffect, useRef } from "react";
-import { Form, useNavigation } from "react-router";
-import type { Route } from "./+types/todo-list";
-import { getUser } from "~/.server/oidc";
-import { getTodosStore } from "~/.server/data/todos";
+import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import { fetchWithAuth } from "~/oidc";
+import type { TodoItem } from "../../../server/data/todos";
 
-export function headers() {
-    return { "Cache-Control": "no-store" };
+export async function clientLoader(): Promise<TodoItem[]> {
+    const response = await fetchWithAuth("/api/todos");
+    if (!response.ok) throw response;
+    return response.json();
 }
 
-export async function loader({ request }: Route.LoaderArgs) {
-    const user = await getUser(request);
-    const todos = await getTodosStore().readTodos({ userId: user.id });
-    return { todos };
-}
-
-export async function action({ request }: Route.ActionArgs) {
-    const user = await getUser(request);
+export async function clientAction({ request }: Route.ClientActionArgs) {
     const formData = await request.formData();
-    const name = formData.get("todo");
-
-    if (typeof name !== "string" || name.trim() === "") {
-        throw new Response("A todo name is required.", { status: 400 });
-    }
-
-    const store = getTodosStore();
-    const todos = await store.readTodos({ userId: user.id });
-    await store.updateTodos({
-        userId: user.id,
-        todos: [...todos, { id: Date.now(), name: name.trim() }]
+    const response = await fetchWithAuth("/api/todos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: formData.get("todo") })
     });
+    if (!response.ok) throw response;
     return { success: true };
 }
 
-export default function TodoListPage({ loaderData: { todos }, actionData }: Route.ComponentProps) {
+export default function TodoListApi() {
+    const todos = useLoaderData<typeof clientLoader>();
+    const actionData = useActionData<typeof clientAction>();
     const formRef = useRef<HTMLFormElement>(null);
     const isSubmitting = useNavigation().state !== "idle";
 
@@ -42,8 +33,8 @@ export default function TodoListPage({ loaderData: { todos }, actionData }: Rout
 
     return (
         <>
-            <h1>Todo List (Loaders)</h1>
-            <p>Your personal todo list, using React Router Framework server loaders and actions.</p>
+            <h1>Todo List (API)</h1>
+            <p>Your personal todo list, backed by Express handlers.</p>
             {todos.length === 0 ? (
                 <p className="empty-state">No todos yet.</p>
             ) : (

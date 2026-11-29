@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 // No example sources, environment variables, data, or build output are modified.
 export async function createReactRouterFixture({ apiOnly, base = "/demo/", port = 0 }) {
     const repo = fileURLToPath(new URL("../../", import.meta.url));
-    const example = join(repo, "examples/react-router-framework");
+    const example = join(repo, "examples/react-router-framework-integrated-api");
     const root = await mkdtemp(join(tmpdir(), "oidc-rr-bootstrap-"));
     await mkdir(join(root, "node_modules"));
     for (const name of await readdir(join(example, "node_modules"))) {
@@ -21,7 +21,7 @@ export async function createReactRouterFixture({ apiOnly, base = "/demo/", port 
         "package.json": JSON.stringify({
             type: "module",
             private: true,
-            dependencies: { "@react-router/node": "8.5.0", isbot: "5.2.2" }
+            dependencies: { "@react-router/node": "8.5.3", isbot: "5.2.4" }
         }),
         "vite.config.ts": `
 import { defineConfig } from "vite";

@@ -1,15 +1,50 @@
 {
     "$schema": "https://openapi.vercel.sh/vercel.json",
     "framework": "vite",
-    "buildCommand": "npm run build",
+    "buildCommand": "npm run typecheck && npm run build:client",
     "outputDirectory": "build/client",
-    "rewrites": [
-        { "source": "/api/:path*", "destination": "/api" },
-        { "source": "/:path*.data", "destination": "/api" },
-        { "source": "/__manifest", "destination": "/api" },
+    "functions": {
+        "api/index-vercel.ts": {
+            "includeFiles": ".env"
+        }
+    },
+    "headers": [
+        {
+            "source": "/assets/:path*",
+            "headers": [
+                {
+                    "key": "Cache-Control",
+                    "value": "public, max-age=31536000, immutable"
+                }
+            ]
+        },
+        {
+            "source": "/api/:path*",
+            "headers": [
+                {
+                    "key": "Cache-Control",
+                    "value": "no-store"
+                }
+            ]
+        },
         {
             "source": "/((?!api(?:/|$)|assets(?:/|$)).*)",
-            "destination": "/__spa-fallback.html"
+            "headers": [
+                {
+                    "key": "Cache-Control",
+                    "value": "no-cache"
+                }
+            ]
+        }
+    ],
+    "rewrites": [
+        {
+            "source": "/api/:path*",
+            "destination": "/api/index-vercel"
+        },
+        {
+            "source": "/((?!api(?:/|$)|assets(?:/|$)).*)",
+            "destination": "/index.html"
         }
     ]
 }

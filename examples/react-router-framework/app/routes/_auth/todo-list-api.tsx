@@ -1,51 +1,40 @@
-import { useState, type SubmitEvent } from "react";
-import { useRevalidator } from "react-router";
 import type { Route } from "./+types/todo-list-api";
+import { useEffect, useRef } from "react";
+import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
 import { fetchWithAuth } from "~/oidc";
-import type { TodoItem } from "~/.server/data/todos";
+import type { TodoItem } from "../../../server/data/todos";
 
-export async function clientLoader() {
+export async function clientLoader(): Promise<TodoItem[]> {
     const response = await fetchWithAuth("/api/todos");
     if (!response.ok) throw response;
-    const todos: TodoItem[] = await response.json();
-    return todos;
+    return response.json();
 }
 
-export default function TodoList({ loaderData: todos }: Route.ComponentProps) {
-    const revalidator = useRevalidator();
-    const [newTodo, setNewTodo] = useState("");
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [error, setError] = useState<string>();
+export async function clientAction({ request }: Route.ClientActionArgs) {
+    const formData = await request.formData();
+    const response = await fetchWithAuth("/api/todos", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: formData.get("todo") })
+    });
+    if (!response.ok) throw response;
+    return { success: true };
+}
 
-    async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-        event.preventDefault();
+export default function TodoListApi() {
+    const todos = useLoaderData<typeof clientLoader>();
+    const actionData = useActionData<typeof clientAction>();
+    const formRef = useRef<HTMLFormElement>(null);
+    const isSubmitting = useNavigation().state !== "idle";
 
-        if (isSubmitting || newTodo.trim() === "") {
-            return;
-        }
-
-        setIsSubmitting(true);
-        setError(undefined);
-        try {
-            const response = await fetchWithAuth("/api/todos", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ name: newTodo })
-            });
-            if (!response.ok) throw new Error(`Could not add todo (${response.status}).`);
-            setNewTodo("");
-            await revalidator.revalidate();
-        } catch (error) {
-            setError(error instanceof Error ? error.message : "Could not add todo.");
-        } finally {
-            setIsSubmitting(false);
-        }
-    }
+    useEffect(() => {
+        if (actionData?.success) formRef.current?.reset();
+    }, [actionData]);
 
     return (
         <>
             <h1>Todo List (API)</h1>
-            <p>Your personal todo list, backed by a React Router resource route.</p>
+            <p>Your personal todo list, backed by Express handlers.</p>
             {todos.length === 0 ? (
                 <p className="empty-state">No todos yet.</p>
             ) : (
@@ -55,22 +44,19 @@ export default function TodoList({ loaderData: todos }: Route.ComponentProps) {
                     ))}
                 </ul>
             )}
-            {error && <p role="alert">{error}</p>}
-            <form onSubmit={handleSubmit} className="todo-form">
+            <Form method="post" className="todo-form" ref={formRef}>
                 <label htmlFor="new-todo">New todo</label>
                 <input
                     id="new-todo"
                     name="todo"
                     placeholder="What needs to be done?"
-                    value={newTodo}
-                    onChange={event => setNewTodo(event.target.value)}
                     disabled={isSubmitting}
                     required
                 />
-                <button type="submit" disabled={isSubmitting || newTodo.trim() === ""}>
+                <button type="submit" disabled={isSubmitting}>
                     {isSubmitting ? "Adding..." : "Add todo"}
                 </button>
-            </form>
+            </Form>
         </>
     );
 }

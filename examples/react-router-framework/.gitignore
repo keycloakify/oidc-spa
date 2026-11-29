@@ -9,3 +9,4 @@
 /package-lock.json
 /pnpm-lock.yaml
 /todos_*.json
+/dist/

@@ -1,172 +1,115 @@
-# oidc-spa + React Router framework mode
+# oidc-spa + React Router Framework
 
-One todo app demonstrates three backend styles within React Router Framework mode:
+The reference Framework-mode example: `ssr: false`, no prerendering, and a separate Express
+REST API and tRPC backend. The browser handles authentication and page rendering. This is the
+same architecture as [React Router Data mode](../react-router-data/README.md), using Framework
+route modules, generated route types, and `clientLoader` / `clientAction` instead.
 
-| Page              | Client                                                      | Backend                              |
-| ----------------- | ----------------------------------------------------------- | ------------------------------------ |
-| `/todo-list`      | Native loader/action delegation and React Router forms      | Server loaders and actions           |
-| `/todo-list-api`  | `clientLoader`, `fetchWithAuth`, and ordinary HTTP requests | JSON resource route at `/api/todos`  |
-| `/todo-list-trpc` | `clientLoader` and the typed tRPC client                    | tRPC resource route at `/api/trpc/*` |
+Other Framework examples build on this one:
 
-All three use the same user validation and todo store. Add a todo on one page and it appears on
-the others. `/todo-list-admin` provides admin-only operations; `/account` shows the user profile;
-`/` and `/inactivity-logout` are public pages.
+-   [Integrated API](../react-router-framework-integrated-api/README.md): experimental API-only
+    mode with server loaders/actions and resource routes.
+-   [Prerendered frontend](../react-router-framework-prerendered/README.md): prerender public pages
+    and serve the frontend through a CDN, with a dedicated OIDC callback URL.
 
 ## Run locally
 
-Use Node.js 22.22+ and Yarn. From the repository root:
+Use Node.js 22.22 or newer. In this directory:
 
 ```sh
-yarn
-yarn start-react-router-framework-example
+npm install
+npm run dev
 ```
 
-This builds and installs the workspace SDK, including its resource-route integration, then starts
-React Router's development server. Open **http://app.localhost:3000**. Register
-`http://app.localhost:3000/openid-callback/` as your IAM client's redirect URI.
+Open **http://app.localhost:3000**. Register **http://app.localhost:3000/** as the redirect URI
+in your identity provider. In production, register the application's home URL, including its
+base path: for example `https://mycompany.com/dashboard/` when React Router's `basename` is
+`"/dashboard/"`. This reference setup does not require a callback route.
 
-Once the workspace SDK is installed, you can run `yarn dev` in this example directory directly.
-One development server handles the static document shell, native data requests, and resource routes.
+From the repository root, `npm run start-react-router-framework-example` builds and installs
+the current local SDK before starting the example. The [TanStack Start demo](https://tanstack-start.oidc-spa.dev/) shows the same IAM
+providers and todo application in another supported framework.
 
-In the tracked `.env`, select `VITE_OIDC_PROVIDER`: `Keycloak`, `Keycloak2` (introspection), `Auth0`,
-`EntraID`, or `mock`. Mock mode starts with a signed-in admin without an identity provider.
-Public `VITE_*` values are embedded at build time: restart development or rebuild after changing
-them. Server settings come from `process.env`; local development and `yarn start` load `.env`.
-Introspection secrets and KV credentials have no public prefix and stay on the server.
+The development command runs React Router on port 3000 and Express on port 3001. Vite proxies
+`/api` to Express, preserving the browser-facing host for DPoP validation. Stopping the command
+stops both processes. `server/` is independent of Framework mode: an existing backend can replace it.
+
+## Identity provider and API configuration
+
+Choose `VITE_OIDC_PROVIDER` in the tracked `.env`: `Keycloak`, `Keycloak2` (introspection),
+`Auth0`, `EntraID`, or `mock`. Mock mode starts with a signed-in admin without contacting an IAM.
+Vite embeds public `VITE_*` values at build time; restart development or rebuild after changing them.
+The backend reads its configuration from `process.env`. Development, the Node server, and the
+Vercel function load `.env` without overriding configured environment variables. Secrets and
+KV credentials have no `VITE_` prefix and stay on the server.
 
 For your own IAM, register the backend API and allow the browser client to request its scopes.
-Configure the client scopes/audience in `app/oidc.ts` and matching validation settings in
-`app/.server/oidc.ts`. Hosting the app on the same site as the authorization server helps session
-restoration avoid redirects and flashes. Microsoft Entra ID is an exception because its
-authorization endpoint is fixed.
+Configure client scopes/audience in `app/oidc.ts` and matching access-token validation in
+`server/oidc.ts`. The sample supports offline JWT validation and introspection. Hosting the
+app on the same site as the authorization server helps session restoration avoid redirects
+and flashes; Microsoft Entra ID is an exception because its authorization endpoint is fixed.
+The `app.localhost` development hostname is used for Auth0 and can otherwise be removed.
 
-## Authentication and navigation
+## Pages and authentication
 
-`app/routes.ts` uses the official `@react-router/fs-routes` conventions to discover route modules
-in `app/routes`. `_index.tsx` serves `/`; dots separate URL segments, and `$` matches a splat.
-`routes.ts` also discovers pages inside `_auth/` and wraps them in its pathless `layout.tsx`,
-which is registered once and excluded from child-route discovery.
-Resource routes are discovered inside `app/routes/api` with an `/api` URL prefix.
-Add a route file to register a page; there is no separate route list to maintain.
+-   `/`: public introduction and setup guide.
+-   `/todo-list-api`: personal todos through `fetchWithAuth()` and the Express REST API.
+-   `/todo-list-trpc`: the same todos through the typed tRPC client.
+-   `/todo-list-admin`: admin-only listing and deletion across users.
+-   `/account`: profile and identity-provider account actions.
+-   `/inactivity-logout`: public message with a link to resume the previous page.
 
-`app/oidc.ts` maps claims to `User_client` and configures the browser client. Public pages render
-while OIDC initializes; the header checks `isOidcReady` before showing authentication controls.
-The root mounts `AutoLogoutWarningOverlay`, and its `HydrateFallback` returns `null`.
+`app/routes.ts` uses the official `@react-router/fs-routes` conventions. Protected route modules
+live in `_auth/`, wrapped by its pathless layout. That layout's `clientMiddleware` calls
+`enforceLogin(args)` before child client loaders/actions. Server authorization remains mandatory:
+the Express handlers and tRPC procedures validate access tokens and enforce roles independently.
 
-The pathless protected layout uses `clientMiddleware` to await `enforceLogin(args)` before child
-loaders/actions run. URLs do not include the `_auth` directory name. Each backend handler also
-validates access tokens independently through `app/.server/oidc.ts`. Admin handlers additionally
-check `user.isAdmin`.
+`app/oidc.ts` defines the client user and provider settings using `oidc-spa/react`.
+`app/trpc.ts` adds tokens to tRPC requests; `fetchWithAuth()` does the same for REST requests.
+The Vite plugin runs early initialization before application code and installs browser runtime
+protection and DPoP. Framework's default client entry is sufficient; no custom router fetch is needed.
+Public UI handles `isOidcReady` while authentication initializes. The root `HydrateFallback`
+is empty, and the root app mounts `AutoLogoutWarningOverlay`.
 
-The oidc-spa Vite plugin runs early initialization before application code, enables browser runtime
-protection and DPoP, and leaves application scripts and preloads inactive in callback iframes when
-`shouldLoadApp` is false.
+The todo route modules export **client** loaders and actions. These execute in the browser,
+call the independent API, and use React Router's forms and revalidation. There are no server
+route loaders/actions or Framework resource routes in this example. React Router renders the
+initial root shell during the build even with `ssr: false`; there is no per-request UI rendering.
 
-`autoLogout_returnToUrl` preserves the current URL in the inactivity page's `return_url` parameter.
-The resume link returns there, where the client guard requires login again.
+The backend shares one todo store between REST and tRPC. Local development uses JSON files;
+set `KV_REST_API_URL` and `KV_REST_API_TOKEN` to use Upstash Redis. Use Redis on Vercel for
+persistent data. The backend implementation is the same as in the Data-mode example.
 
-## Three ways to load and change data
-
-### Native loaders and actions
-
-`app/routes/_auth/todo-list.tsx` exports server `loader` and `action` functions. Client wrappers
-delegate through `args.serverLoader()` and `args.serverAction()`. The React Router form posts to the
-action and automatically revalidates loader data.
-
-`app/entry.client.tsx` uses `HydratedRouter`'s `unstable_fetch` to attach the access token to native
-data requests. `getOidc()` waits for initialization when an initial request starts before OIDC is
-ready. Route-discovery requests do not need authentication. Avoid native link data prefetching for
-protected routes: browser-issued prefetches bypass this custom fetch.
-
-### JSON resource routes
-
-`app/routes/api/todos.ts` has a GET `loader` and POST `action`, with no React component. It reads
-JSON, validates input with Zod, and returns ordinary JSON responses. It can be called by any HTTP
-client; a form is not required.
-
-`app/routes/_auth/todo-list-api.tsx` reads the API in its `clientLoader`. Its submit handler posts
-JSON and revalidates through `useRevalidator()`. The `fetchWithAuth` helper in `app/oidc.ts` attaches
-the access token to these requests.
-
-### tRPC resource routes
-
-`app/routes/api/trpc.$.ts` delegates GET and POST requests to tRPC's Fetch adapter.
-`app/.server/trpc.ts` defines typed procedures; each authenticates the incoming `Request` and uses
-the same store as the other handlers. Keeping the same request in the tRPC context also allows
-OIDC validation to reuse a request's DPoP verification across batched procedures.
-
-`app/trpc.ts` imports only the server router's type and attaches tokens through `httpBatchLink`'s
-headers callback. `app/routes/_auth/todo-list-trpc.tsx` uses the typed client for queries and
-mutations, then revalidates its client loader. React Router's custom fetch only handles native data
-requests; the API helper and tRPC link authenticate their own requests.
-
-## Static frontend and runtime backend
-
-`react-router.config.ts` selects `ssr: "unstable_api-only"`. The frontend is built as a static SPA;
-server loaders/actions and resource routes run on the backend. Request-time UI rendering is disabled.
-The integration also supports `ssr: false` when using a separate backend. Full UI SSR is not supported
-by this oidc-spa integration.
-
-React Router 8.5's API-only handler rejects ordinary resource URLs, and `react-router-serve` only
-forwards `.data` and manifest requests through its default API-only dispatch. The oidc-spa Vite
-plugin adds a `fetch` export to the generated API-only server build. The built-in CLI accepts that
-export and uses it to dispatch resource routes, native data requests, and route discovery to React
-Router's handlers. Page requests receive the existing static HTML shell; no React rendering runs
-per request. Framework middleware, HTTP methods, streaming, authentication errors, and resource
-response headers remain native React Router behavior.
-
-The plugin also installs resource routing during development. Applications keep the normal
-`react-router-serve` command and do not need a custom server. This compatibility layer relies on
-experimental API-only metadata and the CLI's `fetch` entry path; it is tested against the pinned
-React Router version.
-
-## Build and run
-
-From this directory, after installing the workspace SDK:
+## Build and host
 
 ```sh
-yarn typecheck
-yarn build
-yarn start
+npm run typecheck
+npm run build
+npm start
 ```
 
-`build/client` contains the static frontend. `build/server` contains the native React Router server
-build, including the compiled resource routes. React Router removes server loaders/actions and
-`.server` modules from the browser bundle.
+`build:client` produces `build/client`, containing the frontend shell and assets.
+`build:server` bundles the independent Express server into `dist/server/index.mjs`.
+`npm start` runs Express on port 3000 and serves both the API and static frontend; `PORT`
+overrides that port. `API_PORT` overrides the development API port (update the Vite proxy too).
+The production Node deployment needs its npm dependencies and environment variables.
 
-`yarn start` uses the built-in `react-router-serve` on port 3000 (`PORT` overrides it):
+You can instead serve `build/client` from any static host/CDN and proxy `/api/*` to the backend.
+Serve existing files first, route API requests to Express, and use `index.html` for frontend
+paths without a file. Hashed `/assets/*` files have an immutable one-year browser cache;
+HTML uses `no-cache`, API responses use `no-store`, and missing assets return 404.
+The `/api` and `/assets` namespaces are this example's choices: update the server and host rules
+if you change them. Forward API requests internally, preserving their path, method, body,
+host and protocol for token/DPoP validation.
 
-| Request                                       | Handling                                                                |
-| --------------------------------------------- | ----------------------------------------------------------------------- |
-| Resource routes, `*.data`, `/__manifest`      | Generated framework request handler                                     |
-| Existing static files                         | Files from `build/client`                                               |
-| `/assets/*`                                   | Content-hashed assets with immutable caching; missing assets return 404 |
-| Other GET/HEAD page URLs, including callbacks | Static `index.html`, with revalidation                                  |
+## Vercel
 
-A reverse proxy or CDN can serve the client directory and proxy only backend requests. Preserve
-methods, bodies, query strings, public host/protocol, and authentication headers. Configure a trusted
-proxy to overwrite forwarded headers rather than accepting client-supplied values.
+Select `examples/react-router-framework` as the project root and use the included `vercel.json`.
+Vercel publishes `build/client`; `api/index-vercel.ts` adapts the shared Express app to a Node
+function, and the rewrites send `/api/*` to it. The remaining frontend paths use `index.html`.
+The function loads the packaged demo `.env`; Vercel variables take precedence.
+Set the deployed redirect URI and provider settings before building, and configure Redis for
+persistent todos. Public and backend provider settings must agree.
 
-Todos use local `todos_*.json` files, or Upstash Redis when `KV_REST_API_URL` and `KV_REST_API_TOKEN`
-are set. Use shared storage for multiple backend instances.
-
-## Deploy on Vercel
-
-1. Set the project root to `examples/react-router-framework`.
-2. Configure matching frontend and backend provider environment variables before building, and
-   register the deployment's `/openid-callback/` URL in your IAM client.
-3. Set `KV_REST_API_URL` and `KV_REST_API_TOKEN` for persistent storage; function filesystem writes
-   cannot provide the example's todo persistence.
-4. Deploy with `vercel.json`. Static pages/assets come from `build/client`. `/api/*`, `.data`, and
-   route-discovery requests go to `api/index.js`, preserving the original request URL and body.
-
-Vercel serves existing prerendered files before applying the frontend fallback. The home page uses
-`index.html`, and `/inactivity-logout` uses its own prerendered HTML. `/openid-callback/` and frontend
-paths without a static page use the clean `__spa-fallback.html` shell. Missing assets and API paths
-are excluded from the frontend fallback. This configuration assumes `/` remains in the prerender
-list; if it is removed, React Router writes the fallback to `index.html` instead, and the frontend
-rewrite destination must be updated accordingly.
-
-The function and built-in Node server use the generated `fetch` handler. Vercel invokes the function
-rather than running `yarn start`. The function's public origin is recovered through Vercel's trusted proxy headers.
-Native forms, JSON requests, and tRPC calls all reach the same framework resource/data handlers.
+Only the Vercel function entry lives in `api/`; shared backend code stays in `server/`.
+See [api/NOTE.md](api/NOTE.md) for the adapter details. No Framework runtime server is deployed.

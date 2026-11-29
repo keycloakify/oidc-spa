@@ -6,7 +6,14 @@ export default defineConfig({
     server: {
         host: "app.localhost",
         port: 3000,
-        strictPort: true
+        strictPort: true,
+        proxy: {
+            "/api": {
+                target: "http://127.0.0.1:3001",
+                // Preserve the browser-facing host for DPoP proof validation.
+                changeOrigin: false
+            }
+        }
     },
     plugins: [
         reactRouter(),
@@ -15,7 +22,5 @@ export default defineConfig({
             DPoP: { enabled: true, mode: "auto" }
         })
     ],
-    resolve: {
-        tsconfigPaths: true
-    }
+    resolve: { tsconfigPaths: true }
 });

@@ -18,3 +18,12 @@
 /examples/tanstack-start-next/.output
 /examples/tanstack-start-next/.nitro
 .angular
+
+/examples/react-router-framework/.react-router
+/examples/react-router-framework/build
+/examples/react-router-framework/dist
+/examples/react-router-framework-integrated-api/.react-router
+/examples/react-router-framework-integrated-api/build
+/examples/react-router-framework-prerendered/.react-router
+/examples/react-router-framework-prerendered/build
+/examples/react-router-framework-prerendered/dist
