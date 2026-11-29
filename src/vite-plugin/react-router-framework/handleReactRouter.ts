@@ -39,7 +39,10 @@ type DevDocumentModule = {
 export function createHandleReactRouter(params: {
     resolvedConfig: ResolvedConfig;
     oidcSpaVitePluginParams: OidcSpaVitePluginParams;
-    getClientEntrypointSource: (params: { applicationEntrypointImportSpecifier: string }) => string;
+    getClientEntrypointSource: (params: {
+        applicationEntrypointImportSpecifier: string;
+        BASE_URL?: string;
+    }) => string;
 }) {
     const { resolvedConfig, oidcSpaVitePluginParams, getClientEntrypointSource } = params;
     const context = (resolvedConfig as FrameworkConfig).__reactRouterPluginContext;
@@ -59,7 +62,8 @@ export function createHandleReactRouter(params: {
     const serverRuntime = fileURLToPath(new URL(`./reactRouterServer${extension}`, import.meta.url));
     let bootstrapFile: string | undefined;
     const bootstrapSource = getClientEntrypointSource({
-        applicationEntrypointImportSpecifier: RESUME_ID
+        applicationEntrypointImportSpecifier: RESUME_ID,
+        BASE_URL: routerConfig.basename
     });
 
     function bootstrapUrl(): string {
@@ -259,6 +263,10 @@ function __oidcSpaDocumentRoutes(routes) {
                                 babelTypes.arrowFunctionExpression(
                                     [],
                                     babelTypes.objectExpression(properties)
+                                ),
+                                babelTypes.stringLiteral(
+                                    resolvedConfig.environments?.client?.build?.assetsDir ??
+                                        resolvedConfig.build.assetsDir
                                 )
                             ])
                         )

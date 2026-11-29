@@ -118,7 +118,7 @@ test("React Router handlers preserve the original client entry and skip TanStack
         plugins: [{ name: "react-router" }],
         __reactRouterPluginContext: {
             entryClientFilePath: f.client,
-            reactRouterConfig: { ssr: "unstable_api-only", basename: "/app/" }
+            reactRouterConfig: { ssr: "unstable_api-only", basename: "/app/dashboard/" }
         }
     });
     assert.equal(await callHook(plugin, "load", context, f.client), f.clientSource);
@@ -128,7 +128,9 @@ test("React Router handlers preserve the original client entry and skip TanStack
         context,
         "virtual:oidc-spa/react-router-bootstrap"
     );
-    assert.match(await callHook(plugin, "load", context, bootstrap), /oidcEarlyInit/);
+    const bootstrapSource = await callHook(plugin, "load", context, bootstrap);
+    assert.match(bootstrapSource, /oidcEarlyInit/);
+    assert.match(bootstrapSource, /BASE_URL: "\/app\/dashboard\/"/);
     assert.equal(await callHook(plugin, "load", context, f.server), null);
     assert.equal(await callHook(plugin, "transform", context, "export {};", f.client), null);
 });
@@ -308,7 +310,7 @@ for (const project of ["tanstack-start", "react-router-framework", "other", "nux
                 build: { rollupOptions: { input: f.client } },
                 __reactRouterPluginContext: {
                     entryClientFilePath: f.client,
-                    reactRouterConfig: { ssr: false, basename: "/" }
+                    reactRouterConfig: { ssr: false, basename: '/dashboard-"quoted/' }
                 }
             });
             const { context } = pluginContext("client");
@@ -333,7 +335,10 @@ for (const project of ["tanstack-start", "react-router-framework", "other", "nux
                     return { shouldLoadApp: false };
                 }
             });
-            assert.equal(received.BASE_URL, '/team-"quoted/');
+            assert.equal(
+                received.BASE_URL,
+                project === "react-router-framework" ? '/dashboard-"quoted/' : '/team-"quoted/'
+            );
             assert.equal(received.redirectUriPath, redirectUriPath);
             assert.equal(
                 received.enableRoutingCookie,

@@ -215,7 +215,10 @@ test(
                     "/account",
                     "/openid-callback/"
                 ]) {
-                    const response = await fetch(server.origin + path, { redirect: "manual" });
+                    const response = await fetch(server.origin + path, {
+                        redirect: "manual",
+                        headers: { Accept: "text/html" }
+                    });
                     assert.equal(response.status, 200, path);
                     assert.equal(response.headers.get("location"), null);
                     assert.equal(

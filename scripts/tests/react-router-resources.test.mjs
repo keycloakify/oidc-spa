@@ -107,6 +107,49 @@ test("pure SPA builds do not dispatch resource handlers or require a discovery p
 });
 
 for (const base of ["/", "/dashboard/"]) {
+    test(`assets hosted on a separate origin do not reserve application routes: ${base}`, async t => {
+        const directory = await mkdtemp(join(tmpdir(), "oidc-rr-cdn-assets-"));
+        t.after(() => rm(directory, { recursive: true, force: true }));
+        await writeFile(join(directory, "index.html"), "STATIC INDEX");
+        const { build } = fixture(base);
+        build.assetsBuildDirectory = directory;
+        build.publicPath = `https://cdn.example.com${base}`;
+        build.routes.page.path = "chunks/page";
+        const fetch = createReactRouterFetchHandler(() => build, "chunks");
+        const page = await fetch(new Request(`https://example.com${base}chunks/page`));
+        assert.equal(page.status, 200);
+        assert.equal(await page.text(), "STATIC INDEX");
+    });
+
+    for (const assetsDir of ["static/chunks/", "", "."]) {
+        test(`generated fetch respects the asset directory: ${base}, assetsDir=${JSON.stringify(
+            assetsDir
+        )}`, async t => {
+            const directory = await mkdtemp(join(tmpdir(), "oidc-rr-assets-"));
+            t.after(() => rm(directory, { recursive: true, force: true }));
+            await writeFile(join(directory, "index.html"), "STATIC INDEX");
+            const { build } = fixture(base);
+            build.assetsBuildDirectory = directory;
+            build.routes.page.path = "assets/page";
+            const fetch = createReactRouterFetchHandler(() => build, assetsDir);
+            const page = await fetch(
+                new Request(`https://example.com${base}assets/page`, {
+                    headers: { Accept: "text/html" }
+                })
+            );
+            assert.equal(page.status, 200, "assets/ is available as an application route");
+            assert.equal(await page.text(), "STATIC INDEX");
+            if (assetsDir !== "" && assetsDir !== ".") {
+                const missingAsset = await fetch(
+                    new Request(`https://example.com${base}${assetsDir}missing.js`, {
+                        headers: { Accept: "text/html" }
+                    })
+                );
+                assert.equal(missingAsset.status, 404, "missing assets do not return the shell");
+            }
+        });
+    }
+
     test(`generated fetch serves existing HTML without invoking React: ${base}`, async t => {
         const directory = await mkdtemp(join(tmpdir(), "oidc-rr-shell-"));
         t.after(() => rm(directory, { recursive: true, force: true }));
@@ -120,7 +163,7 @@ for (const base of ["/", "/dashboard/"]) {
         const fetch = createReactRouterFetchHandler(() => {
             initialized++;
             return build;
-        });
+        }, "assets");
         assert.equal(initialized, 0, "build metadata is read after module initialization");
         for (const path of ["page", "openid-callback/", "unknown-page"]) {
             const response = await fetch(
@@ -156,7 +199,7 @@ for (const base of ["/", "/dashboard/"]) {
         const mutation = await fetch(new Request(`https://example.com${base}page`, { method: "POST" }));
         assert.equal(mutation.status, 405);
         await writeFile(join(directory, "__spa-fallback.html"), "STATIC FALLBACK");
-        const fallbackFetch = createReactRouterFetchHandler(() => build);
+        const fallbackFetch = createReactRouterFetchHandler(() => build, "assets");
         assert.equal(
             await (await fallbackFetch(new Request(`https://example.com${base}page`))).text(),
             "STATIC FALLBACK"

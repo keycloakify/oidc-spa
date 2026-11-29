@@ -45,6 +45,8 @@ export function createHandleClientEntrypoint(params: {
 
     function getClientEntrypointSource(params: {
         applicationEntrypointImportSpecifier: string;
+        // The application's home can differ from Vite's asset base.
+        BASE_URL?: string;
     }): string {
         const { applicationEntrypointImportSpecifier } = params;
         const {
@@ -78,7 +80,7 @@ export function createHandleClientEntrypoint(params: {
             !tokenSubstitution ? "" : `import { tokenSubstitution } from "oidc-spa/token-substitution";`,
             `const { shouldLoadApp } = oidcEarlyInit({`,
             // prettier-ignore
-            `BASE_URL: ${(() => { switch (projectType) { case "nuxt": return "__NUXT__.config.app.baseURL"; default: return JSON.stringify(resolvedConfig.base); } })()},`,
+            `BASE_URL: ${(() => { switch (projectType) { case "nuxt": return "__NUXT__.config.app.baseURL"; default: return JSON.stringify(params.BASE_URL ?? resolvedConfig.base); } })()},`,
             `securityDefenses: {`,
             // prettier-ignore
             !browserRuntimeFreeze ? "" : `...browserRuntimeFreeze(${paramsToJsLiteral(browserRuntimeFreeze)}),`,

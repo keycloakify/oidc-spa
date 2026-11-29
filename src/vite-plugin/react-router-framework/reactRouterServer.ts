@@ -84,19 +84,24 @@ export function createReactRouterRequestHandler(build: ServerBuild, mode = "prod
 // react-router-serve accepts a server build's fetch export before applying its
 // API-only dispatch. The plugin generates that export, so applications keep the
 // built-in HTTP/static-file server. Initialize lazily, after all build exports exist.
-export function createReactRouterFetchHandler(getBuild: () => ServerBuild) {
+export function createReactRouterFetchHandler(getBuild: () => ServerBuild, assetsDir: string) {
     let runtime: ReturnType<typeof createRuntime> | undefined;
-    return (request: Request): Promise<Response> => (runtime ??= createRuntime(getBuild()))(request);
+    return (request: Request): Promise<Response> =>
+        (runtime ??= createRuntime(getBuild(), assetsDir))(request);
 }
 
-function createRuntime(build: ServerBuild) {
+function createRuntime(build: ServerBuild, assetsDir: string) {
     const handleRequest = createReactRouterRequestHandler(build);
     const basePath = new URL(build.basename ?? "/", "http://localhost").pathname.replace(/\/?$/, "/");
     const manifestPath =
         build.routeDiscovery.mode === "lazy"
             ? basePath + build.routeDiscovery.manifestPath.replace(/^\//, "")
             : undefined;
-    const assetsPath = new URL("assets/", new URL(build.publicPath, "http://localhost")).pathname;
+    const publicUrl = new URL(build.publicPath, "http://localhost");
+    const assetsUrl = new URL(`${assetsDir.replace(/\/+$/, "") || "."}/`, publicUrl);
+    // With assets emitted at the public root, there is no directory to reserve:
+    // reserving that prefix would also exclude every application page.
+    const assetsPath = assetsUrl.pathname === publicUrl.pathname ? undefined : assetsUrl.pathname;
     let document: Promise<string> | undefined;
 
     function readDocument() {
@@ -121,7 +126,10 @@ function createRuntime(build: ServerBuild) {
             return handleRequest(request);
         }
         const isWithinBase = url.pathname === basePath.slice(0, -1) || url.pathname.startsWith(basePath);
-        const isAsset = url.pathname === assetsPath.slice(0, -1) || url.pathname.startsWith(assetsPath);
+        const isAsset =
+            assetsPath !== undefined &&
+            new URL(build.publicPath, url).origin === url.origin &&
+            (url.pathname === assetsPath.slice(0, -1) || url.pathname.startsWith(assetsPath));
         const isDocument =
             handleRequest.isDocumentRequest(url) || request.headers.get("Accept")?.includes("text/html");
         if (!isWithinBase || isAsset || !isDocument) return handleRequest(request);

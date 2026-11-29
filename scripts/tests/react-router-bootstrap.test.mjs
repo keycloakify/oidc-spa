@@ -14,6 +14,8 @@ for (const command of ["serve", "build"]) {
             resolvedConfig: {
                 command,
                 base: "/",
+                build: { assetsDir: "default-assets" },
+                environments: { client: { build: { assetsDir: "client-assets" } } },
                 __reactRouterPluginContext: {
                     reactRouterConfig: { ssr: "unstable_api-only", basename: "/" }
                 }
@@ -43,6 +45,9 @@ for (const command of ["serve", "build"]) {
         const id = "\0virtual:react-router/server-build";
         const source = "export const entry = {module:{}};\nexport const routes = {};\n";
         const result = handler.transform(source, id);
+        if (command === "build") {
+            assert.match(result.code, /__oidcSpaCreateFetch\([\s\S]*"client-assets"\)/);
+        }
         const { map, rawMappings } = result;
         const helperId = "virtual:oidc-spa/react-router-server-helpers";
         assert.deepEqual(new Set(map.sources), new Set([id, helperId]));
