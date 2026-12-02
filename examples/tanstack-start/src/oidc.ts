@@ -90,6 +90,13 @@ export const { useOidc, getOidc, enforceLogin, oidcFnMiddleware, oidcRequestMidd
                 search: { return_url: location.href }
             }).href;
 
+        const keycloakThemeQueryParams = () => ({
+            // Standard Keycloak parameter.
+            ui_locales: "en",
+            // This is a non standard parameter. See: https://docs.keycloakify.dev/starter-themes/shadcn-ui-tailwind
+            "color-scheme": "dark"
+        });
+
         switch (process.env["OIDC_PROVIDER"]) {
             case "mock":
                 return {
@@ -105,7 +112,8 @@ export const { useOidc, getOidc, enforceLogin, oidcFnMiddleware, oidcRequestMidd
                     debugLogs: true,
                     client: {
                         clientId: process.env["KEYCLOAK_CLIENT_ID"],
-                        autoLogout_returnToUrl
+                        autoLogout_returnToUrl,
+                        authorizationParams: keycloakThemeQueryParams
                     },
                     server: {
                         accessTokenValidationMethod: "offline JWT validation",
@@ -120,7 +128,8 @@ export const { useOidc, getOidc, enforceLogin, oidcFnMiddleware, oidcRequestMidd
                     debugLogs: true,
                     client: {
                         clientId: process.env["KEYCLOAK2_CLIENT_ID"],
-                        autoLogout_returnToUrl
+                        autoLogout_returnToUrl,
+                        authorizationParams: keycloakThemeQueryParams
                     },
                     server: {
                         accessTokenValidationMethod: "introspection endpoint",

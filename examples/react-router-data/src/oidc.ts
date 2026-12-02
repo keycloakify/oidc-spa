@@ -52,6 +52,13 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
         const autoLogout_returnToUrl = () =>
             `/inactivity-logout?return_url=${encodeURIComponent(location.href)}`;
 
+        const keycloakThemeQueryParams = () => ({
+            // Standard Keycloak parameter.
+            ui_locales: "en",
+            // This is a non standard parameter. See: https://docs.keycloakify.dev/starter-themes/shadcn-ui-tailwind
+            "color-scheme": "dark"
+        });
+
         switch (import.meta.env.VITE_OIDC_PROVIDER) {
             case "mock":
                 return {
@@ -64,6 +71,7 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     issuerUri: import.meta.env.VITE_KEYCLOAK_ISSUER_URI!,
                     clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID!,
                     autoLogout_returnToUrl,
+                    authorizationParams: keycloakThemeQueryParams,
                     debugLogs: true
                 };
             case "Keycloak2":
@@ -72,6 +80,7 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     issuerUri: import.meta.env.VITE_KEYCLOAK2_ISSUER_URI!,
                     clientId: import.meta.env.VITE_KEYCLOAK2_CLIENT_ID!,
                     autoLogout_returnToUrl,
+                    authorizationParams: keycloakThemeQueryParams,
                     debugLogs: true
                 };
             case "Auth0":
