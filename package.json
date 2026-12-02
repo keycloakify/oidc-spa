@@ -11,6 +11,7 @@
         "build": "tsx scripts/build.ts",
         "test:angular": "tsc --project tests/angular/tsconfig.json && tsx scripts/test-angular.ts",
         "test:authorization-callbacks": "node --test scripts/tests/authorization-callbacks.test.mjs",
+        "test:auto-logout": "node --test scripts/tests/auto-logout.test.mjs",
         "test:vite-plugin-handlers": "node --test scripts/tests/vite-plugin-handlers.test.mjs",
         "test:react-router-bootstrap": "node --test scripts/tests/react-router-bootstrap.test.mjs scripts/tests/react-router-bootstrap.integration.mjs scripts/tests/react-router-resources.test.mjs",
         "test:react-router-example": "node --test scripts/tests/react-router-example.integration.mjs scripts/tests/react-router-spa-examples.integration.mjs",

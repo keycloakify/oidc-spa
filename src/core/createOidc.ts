@@ -78,7 +78,16 @@ const globalContext = {
     dExports_earlyInit: new Deferred<Exports_earlyInit>(),
     dExports_tokenSubstitution: new Deferred<Exports_tokenSubstitution>(),
     dExports_DPoP: new Deferred<Exports_DPoP>(),
-    mutex: new Mutex()
+    mutex: new Mutex(),
+    autoLogoutRoutineAlreadyRunningArr: id<
+        {
+            issuerUri: string;
+            clientId: string;
+            subscribeToAutoLogoutCountdownTick: (
+                next: (params: { secondsLeft: number | undefined }) => void
+            ) => void;
+        }[]
+    >([])
 };
 
 export type Exports_earlyInit = Exports_earlyInit.ShouldNotLoadApp | Exports_earlyInit.ShouldLoadApp;
@@ -413,8 +422,6 @@ export async function createOidc<User = undefined>(
         releaseMutex();
     }
 }
-
-const A_HUNDRED_YEARS_IN_SECONDS = 3600 * 24 * 365 * 100;
 
 export async function createOidc_nonMemoized<User>(params: {
     params_forwarded: Omit<
@@ -1650,10 +1657,6 @@ export async function createOidc_nonMemoized<User>(params: {
             break detect_useless_idleSessionLifetimeInSeconds;
         }
 
-        if (idleSessionLifetimeInSeconds === A_HUNDRED_YEARS_IN_SECONDS) {
-            break detect_useless_idleSessionLifetimeInSeconds;
-        }
-
         console.warn(
             [
                 "oidc-spa: You've specified idleSessionLifetimeInSeconds,",
@@ -1745,7 +1748,7 @@ export async function createOidc_nonMemoized<User>(params: {
                         }
                         return disableDPoP_params || undefined;
                     })(),
-                    idleSessionLifetimeInSeconds: A_HUNDRED_YEARS_IN_SECONDS,
+                    idleSessionLifetimeInSeconds,
                     sessionRestorationMethod,
                     scopes: params_getTokens.scopes ?? scopes,
                     tokenParams: {
@@ -2298,6 +2301,21 @@ export async function createOidc_nonMemoized<User>(params: {
     })();
 
     auto_logout: {
+        {
+            const entry = globalContext.autoLogoutRoutineAlreadyRunningArr.find(
+                o => o.issuerUri === issuerUri && o.clientId === clientId
+            );
+
+            if (entry !== undefined) {
+                entry.subscribeToAutoLogoutCountdownTick(({ secondsLeft }) => {
+                    Array.from(autoLogoutCountdownTickCallbacks).forEach(tickCallback =>
+                        tickCallback({ secondsLeft })
+                    );
+                });
+                break auto_logout;
+            }
+        }
+
         const getCurrentRefreshTokenTtlInSeconds = () => {
             if (currentTokens.refreshTokenExpirationTime === undefined) {
                 return idleSessionLifetimeInSeconds;
@@ -2332,6 +2350,14 @@ export async function createOidc_nonMemoized<User>(params: {
             );
             break auto_logout;
         }
+
+        globalContext.autoLogoutRoutineAlreadyRunningArr.push({
+            issuerUri,
+            clientId,
+            subscribeToAutoLogoutCountdownTick: next => {
+                autoLogoutCountdownTickCallbacks.add(next);
+            }
+        });
 
         const { startCountdown } = createStartCountdown({
             tickCallback: async ({ secondsLeft }) => {
