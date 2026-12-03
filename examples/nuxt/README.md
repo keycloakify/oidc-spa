@@ -78,6 +78,12 @@ Nitro's Node server deployment.
 
 ## Build and run
 
+`ssr: false` makes Vue render in the browser. `nuxt build` still builds the Nitro
+server, which serves the HTML shell and API handlers. The shell is generated when
+requested, so there is no standalone `index.html` in `.output/public`.
+`nuxt generate` can produce a static SPA shell, but static hosting would not run
+the API handlers this example uses.
+
 ```sh
 npm run typecheck
 npm run build

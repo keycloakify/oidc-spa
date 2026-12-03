@@ -4,6 +4,9 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { EventEmitter } from "node:events";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import { build } from "esbuild";
 import { oidcSpa } from "../../dist/esm/vite-plugin/vite-plugin.mjs";
 
 function callHook(plugin, name, context, ...args) {
@@ -11,6 +14,79 @@ function callHook(plugin, name, context, ...args) {
     const hook = plugin[name];
     return (typeof hook === "function" ? hook : hook.handler).call(context, ...args);
 }
+
+test("Nuxt keeps initial application CSS in the document without promoting application scripts", async () => {
+    const { outputFiles } = await build({
+        entryPoints: [fileURLToPath(new URL("../../src/nuxt-module.ts", import.meta.url))],
+        bundle: true,
+        platform: "node",
+        format: "cjs",
+        write: false,
+        plugins: [
+            {
+                name: "nuxt-module-fixture",
+                setup(build) {
+                    build.onResolve({ filter: /^(?:@nuxt\/kit|\.\/vite-plugin)$/ }, ({ path }) => ({
+                        path,
+                        namespace: "fixture"
+                    }));
+                    build.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({
+                        contents:
+                            path === "@nuxt/kit"
+                                ? "export const defineNuxtModule = () => ({ with: definition => definition }); export const addVitePlugin = () => {};"
+                                : "export const oidcSpa = () => {};"
+                    }));
+                }
+            }
+        ]
+    });
+    const module = { exports: {} };
+    runInNewContext(outputFiles[0].text, { module });
+    const hooks = {};
+    module.exports.default.setup(
+        {},
+        {
+            options: { ssr: false, dev: false, experimental: {} },
+            hook: (name, callback) => {
+                hooks[name] = callback;
+            }
+        }
+    );
+
+    const entryId = "../node_modules/nuxt/dist/app/entry.js";
+    const originalEntryId = `${entryId}?oidc-spa-original=true`;
+    const manifest = {
+        [entryId]: {
+            isEntry: true,
+            css: ["bootstrap.css"],
+            dynamicImports: [originalEntryId, "oidc-core.js"]
+        },
+        [originalEntryId]: {
+            css: ["global.css"],
+            imports: ["layout.js", "missing.js"],
+            dynamicImports: ["lazy-page.js"]
+        },
+        "layout.js": { css: ["global.css", "layout.css"], imports: [entryId] },
+        "lazy-page.js": { css: ["lazy-page.css"] },
+        "oidc-core.js": { css: ["oidc-core.css"] },
+        "unrelated-entry.js": { isEntry: true, css: ["other.css"] }
+    };
+    const original = structuredClone(manifest);
+    hooks["build:manifest"](manifest);
+    assert.deepEqual([...manifest[entryId].css], ["bootstrap.css", "global.css", "layout.css"]);
+    // Apart from stylesheet attribution, the manifest and the isolated script graph stay intact.
+    assert.deepEqual({ ...manifest, [entryId]: original[entryId] }, original);
+    assert.deepEqual(manifest[entryId].dynamicImports, original[entryId].dynamicImports);
+    assert.equal(manifest[entryId].imports, undefined);
+
+    hooks["build:manifest"](manifest);
+    assert.deepEqual([...manifest[entryId].css], ["bootstrap.css", "global.css", "layout.css"]);
+
+    const withoutBootstrapCss = structuredClone(original);
+    delete withoutBootstrapCss[entryId].css;
+    hooks["build:manifest"](withoutBootstrapCss);
+    assert.deepEqual([...withoutBootstrapCss[entryId].css], ["global.css", "layout.css"]);
+});
 
 async function fixture(t) {
     const root = await mkdtemp(join(tmpdir(), "oidc-spa-vite-handlers-"));
