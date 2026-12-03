@@ -32,7 +32,9 @@ export function AppHeader() {
 function AuthButtons() {
     const oidc = useOidc();
 
-    if (!oidc.isOidcReady) return <span className="muted">Loading...</span>;
+    if (!oidc.isOidcReady) {
+        return null;
+    }
 
     return oidc.isUserLoggedIn ? <AuthButtonsLoggedIn /> : <AuthButtonsNotLoggedIn />;
 }

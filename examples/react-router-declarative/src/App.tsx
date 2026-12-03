@@ -19,7 +19,7 @@ export function App() {
         <>
             <AppHeader />
             <main>
-                <Suspense fallback={<p>Loading...</p>}>
+                <Suspense>
                     <Routes>
                         <Route index element={<Home />} />
                         <Route path="inactivity-logout" element={<InactivityLogout />} />
