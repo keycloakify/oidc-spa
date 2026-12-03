@@ -161,6 +161,19 @@ export namespace Exports_DPoP {
 export function registerExports_DPoP(exports: Exports_DPoP): void {
     globalContext.dExports_DPoP.resolve(exports);
 }
+
+declare global {
+    interface Window {
+        "__oidc-spa_getIsFeatureEnabled":
+            | ((params: {
+                  feature: "auto logout" | "proactive token renewal";
+                  issuerUri: string;
+                  clientId: string;
+              }) => boolean)
+            | undefined;
+    }
+}
+
 /** @see: https://docs.oidc-spa.dev/v/v10/usage */
 export async function createOidc<User = undefined>(
     params: ParamsOfCreateOidc<User>
@@ -2100,6 +2113,27 @@ export async function createOidc_nonMemoized<User>(params: {
     })();
 
     (function scheduleTokenRefreshToKeepSessionAlive() {
+        abort_if_feature_disabled: {
+            const getIsFeatureEnabled = window["__oidc-spa_getIsFeatureEnabled"];
+
+            if (getIsFeatureEnabled === undefined) {
+                break abort_if_feature_disabled;
+            }
+
+            const isFeatureEnabled = getIsFeatureEnabled({
+                feature: "proactive token renewal",
+                issuerUri,
+                clientId
+            });
+
+            if (!isFeatureEnabled) {
+                log?.(
+                    `Proactive token renewal (Session keep-alive) feature explicitly disabled for ${issuerUri} ${clientId}`
+                );
+                return;
+            }
+        }
+
         if (!currentTokens.hasRefreshToken && !canUseIframe) {
             log?.(
                 [
@@ -2301,6 +2335,25 @@ export async function createOidc_nonMemoized<User>(params: {
     })();
 
     auto_logout: {
+        abort_if_feature_disabled: {
+            const getIsFeatureEnabled = window["__oidc-spa_getIsFeatureEnabled"];
+
+            if (getIsFeatureEnabled === undefined) {
+                break abort_if_feature_disabled;
+            }
+
+            const isFeatureEnabled = getIsFeatureEnabled({
+                feature: "auto logout",
+                issuerUri,
+                clientId
+            });
+
+            if (!isFeatureEnabled) {
+                log?.(`Auto Logout feature explicitly disabled for ${issuerUri} ${clientId}`);
+                break auto_logout;
+            }
+        }
+
         {
             const entry = globalContext.autoLogoutRoutineAlreadyRunningArr.find(
                 o => o.issuerUri === issuerUri && o.clientId === clientId
