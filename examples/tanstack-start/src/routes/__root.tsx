@@ -20,23 +20,11 @@ export const Route = createRootRoute({
         ],
         links: [{ rel: "stylesheet", href: stylesheetUrl }]
     }),
-    shellComponent: RootDocument,
+    shellComponent: Shell,
     component: RootLayout
 });
 
-function RootLayout() {
-    return (
-        <>
-            <AppHeader />
-            <main>
-                <Outlet />
-            </main>
-            <AutoLogoutWarningOverlay />
-        </>
-    );
-}
-
-function RootDocument({ children }: { children: ReactNode }) {
+function Shell({ children }: { children: ReactNode }) {
     return (
         <html lang="en">
             <head>
@@ -47,5 +35,17 @@ function RootDocument({ children }: { children: ReactNode }) {
                 <Scripts />
             </body>
         </html>
+    );
+}
+
+function RootLayout() {
+    return (
+        <>
+            <AppHeader />
+            <main>
+                <Outlet />
+            </main>
+            <AutoLogoutWarningOverlay />
+        </>
     );
 }
