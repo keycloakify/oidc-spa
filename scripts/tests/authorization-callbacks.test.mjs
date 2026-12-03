@@ -163,6 +163,7 @@ test("cookies serialize one destination and preserve query and fragment", () => 
         stateUrlParamValue_instance: state,
         routingCookie: { rootRelativeReturnToUrl: destination }
     });
+    assert.match(document.cookie, /; SameSite=None; Secure; Partitioned$/);
     assert.equal(document.cookie.split(";")[0].split("%_").length, 2);
     const parsed = api.getRootingCookies({ cookieHeaderParamValue: document.cookie });
     assert.equal(parsed.routingCookies[0].routingCookie.rootRelativeReturnToUrl, destination);
@@ -401,7 +402,7 @@ for (const redirectUriPath of ["/", "/openid-callback/", "/nested/../callback/"]
     }
 }
 
-test("creation, explicit deletion and stale cleanup use the application base path", () => {
+test("HTTPS creation and cleanup cover partitioned and legacy cookies at the application base path", () => {
     const { api, document } = browser({}, undefined);
     const writes = [];
     Object.defineProperty(document, "cookie", {
@@ -415,7 +416,44 @@ test("creation, explicit deletion and stale cleanup use the application base pat
         routingCookie: { rootRelativeReturnToUrl: destination }
     });
     api.clearRoutingCookie({ homeUrl, stateUrlParamValue: state });
-    assert.equal(writes.length, 4);
     for (const value of writes) assert.match(value, /Path=\/app\/(?:;|$)/);
+    for (const value of writes) assert.match(value, /; SameSite=None; Secure(?:;|$)/);
+    const creations = writes.filter(value => value.includes("Max-Age=432000"));
+    assert.equal(creations.length, 1);
+    assert.match(creations[0], /; Partitioned$/);
+    for (const cookieName of ["oidc_rte_stale", "oidc_rte_invalid", `oidc_rte_${state}`]) {
+        const deletions = writes.filter(
+            value => value.startsWith(`${cookieName}=;`) && value.includes("Max-Age=0")
+        );
+        assert(
+            deletions.some(value => value.endsWith("; Partitioned")),
+            cookieName
+        );
+        assert(
+            deletions.some(value => !value.includes("Partitioned")),
+            cookieName
+        );
+    }
+});
+
+test("HTTP creation and cleanup preserve the existing cookie attributes", () => {
+    const { api, document } = browser({}, undefined);
+    const writes = [];
+    Object.defineProperty(document, "cookie", {
+        get: () => "oidc_rte_stale=1%_%2Fapp%2Faccount; oidc_rte_invalid=unparseable",
+        set: value => writes.push(value)
+    });
+    const homeUrl = "http://localhost:3009/app/";
+    api.setRoutingCookie({
+        homeUrl,
+        stateUrlParamValue_instance: state,
+        routingCookie: { rootRelativeReturnToUrl: destination }
+    });
+    api.clearRoutingCookie({ homeUrl, stateUrlParamValue: state });
+    assert.equal(writes.length, 4);
     assert.equal(writes.filter(value => value.includes("Max-Age=0")).length, 3);
+    for (const value of writes) {
+        assert.match(value, /Path=\/app\/(?:;|$)/);
+        assert.doesNotMatch(value, /SameSite|Secure|Partitioned/);
+    }
 });

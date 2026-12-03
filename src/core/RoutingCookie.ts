@@ -53,6 +53,8 @@ export function setRoutingCookie(params: {
     homeUrl: string;
 }): void {
     const { routingCookie, stateUrlParamValue_instance, homeUrl } = params;
+    const homeUrl_obj = new URL(homeUrl);
+    const isHttps = homeUrl_obj.protocol === "https:";
 
     const { routingCookies, unparsableCookieNames } = getRootingCookies({
         cookieHeaderParamValue: document.cookie
@@ -68,8 +70,17 @@ export function setRoutingCookie(params: {
         });
 
         cookieNames_toDelete.forEach(cookieName => {
-            document.cookie = `${cookieName}=; Path=${new URL(homeUrl).pathname}; Max-Age=0`;
+            clearRoutingCookie({
+                stateUrlParamValue: cookieName.slice(ROUTING_COOKIE_NAME_PREFIX.length),
+                homeUrl
+            });
         });
+    }
+
+    if (isHttps) {
+        // Remove legacy unpartitioned cookies too, so the server never receives two
+        // routing cookies with the same name and different destinations.
+        clearRoutingCookie({ stateUrlParamValue: stateUrlParamValue_instance, homeUrl });
     }
 
     document.cookie = [
@@ -79,16 +90,26 @@ export function setRoutingCookie(params: {
             time: Date.now()
         })}; `,
         "Max-Age=432000; ",
-        `Path=${new URL(homeUrl).pathname}`
+        `Path=${homeUrl_obj.pathname}`,
+        // Keep routing state available when the HTTPS app is embedded cross-site.
+        isHttps ? "; SameSite=None; Secure; Partitioned" : ""
     ].join("");
 }
 
 export function clearRoutingCookie(params: { stateUrlParamValue: string; homeUrl: string }) {
     const { stateUrlParamValue, homeUrl } = params;
+    const homeUrl_obj = new URL(homeUrl);
+    const isHttps = homeUrl_obj.protocol === "https:";
 
-    document.cookie = `${ROUTING_COOKIE_NAME_PREFIX}${stateUrlParamValue}=; Path=${
-        new URL(homeUrl).pathname
-    }; Max-Age=0`;
+    const deletion = `${ROUTING_COOKIE_NAME_PREFIX}${stateUrlParamValue}=; Path=${
+        homeUrl_obj.pathname
+    }; Max-Age=0${isHttps ? "; SameSite=None; Secure" : ""}`;
+
+    document.cookie = deletion;
+    if (isHttps) {
+        // Partitioned and unpartitioned cookies occupy different storage entries.
+        document.cookie = `${deletion}; Partitioned`;
+    }
 }
 
 export function getRootingCookies(params: { cookieHeaderParamValue: string | null }): {
