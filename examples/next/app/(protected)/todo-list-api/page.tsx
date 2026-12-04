@@ -5,7 +5,7 @@ import { fetchWithAuth } from "@/lib/oidc";
 import type { TodoItem } from "@/lib/server/data/todos";
 
 async function getTodos(): Promise<TodoItem[]> {
-    const response = await fetchWithAuth(`${process.env.__NEXT_ROUTER_BASEPATH}/api/todos`);
+    const response = await fetchWithAuth("/api/todos");
 
     return response.json();
 }
@@ -29,7 +29,7 @@ export default function TodoListApiPage() {
         event.preventDefault();
         if (isSubmitting || newTodo.trim() === "") return;
         setIsSubmitting(true);
-        await fetchWithAuth(`${process.env.__NEXT_ROUTER_BASEPATH}/api/todos`, {
+        await fetchWithAuth("/api/todos", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name: newTodo })
