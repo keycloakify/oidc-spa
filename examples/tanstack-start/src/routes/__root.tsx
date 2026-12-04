@@ -18,7 +18,16 @@ export const Route = createRootRoute({
                 title: "TanStack Start Example"
             }
         ],
-        links: [{ rel: "stylesheet", href: stylesheetUrl }]
+        links: [
+            { rel: "stylesheet", href: stylesheetUrl },
+            { rel: "icon", type: "image/svg+xml", href: "/favicon-light.svg" },
+            {
+                rel: "icon",
+                type: "image/svg+xml",
+                href: "/favicon-dark.svg",
+                media: "(prefers-color-scheme: dark)"
+            }
+        ]
     }),
     shellComponent: Shell,
     component: RootLayout
