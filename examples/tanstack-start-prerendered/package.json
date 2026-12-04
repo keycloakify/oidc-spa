@@ -1,5 +1,6 @@
 {
-    "name": "tanstack-start-prerendered",
+    "name": "oidc-spa_tanstack-start-prerendered-example",
+    "description": "TanStack Start with Prerendering:A [TanStack Start](https://tanstack.com/start/latest) application that prerenders public pages and generates an SPA shell at build time. Serves the frontend as static files through a CDN while retaining backend server functions and API routes, protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. Suited to applications that do not need request-time page SSR. (2)",
     "private": true,
     "type": "module",
     "scripts": {

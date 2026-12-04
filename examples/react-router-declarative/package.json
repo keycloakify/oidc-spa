@@ -1,5 +1,6 @@
 {
-    "name": "example-react-router-declarative",
+    "name": "oidc-spa_react-router-declarative-example",
+    "description": "React Router Declarative Mode:A [Vite](https://vite.dev/)/[React](https://react.dev/) SPA using [React Router](https://reactrouter.com/) 8 in [Declarative mode](https://reactrouter.com/start/modes#declarative), with component-based routing and data fetching. Includes an independent [Express.js](https://expressjs.com/) REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (9)",
     "private": true,
     "type": "module",
     "scripts": {

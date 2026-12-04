@@ -1,5 +1,6 @@
 {
-    "name": "example-react-router-framework-prerendered",
+    "name": "oidc-spa_react-router-framework-prerendered-example",
+    "description": "React Router Framework with Prerendering:A [React Router](https://reactrouter.com/) 8 Framework-mode application that [prerenders public pages](https://reactrouter.com/start/framework/rendering#static-pre-rendering) at build time for delivery as static HTML. Protected pages render in the browser. Includes an independent [Express.js](https://expressjs.com/) REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (7)",
     "private": true,
     "type": "module",
     "scripts": {

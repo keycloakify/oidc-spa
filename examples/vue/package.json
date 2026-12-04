@@ -1,5 +1,6 @@
 {
-    "name": "example-vue",
+    "name": "oidc-spa_vue-example",
+    "description": "Vue:A [Vite](https://vite.dev/) SPA using [Vue](https://vuejs.org/), [Vue Router](https://router.vuejs.org/), and the dedicated `oidc-spa/vue` adapter for reactive authentication state and route protection. Includes an independent [Express.js](https://expressjs.com/) REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (12)",
     "private": true,
     "type": "module",
     "scripts": {

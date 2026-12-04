@@ -1,5 +1,6 @@
 {
-    "name": "example-nuxt",
+    "name": "oidc-spa_nuxt-example",
+    "description": "Nuxt:A [Nuxt](https://nuxt.com/) 4.6 application using client-side rendering (`ssr: false`), currently required by the oidc-spa integration. The backend REST API uses [Nuxt server routes](https://nuxt.com/docs/4.x/directory-structure/server) and is protected by OAuth 2.0 access tokens, with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (11)",
     "type": "module",
     "private": true,
     "scripts": {

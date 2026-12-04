@@ -1,5 +1,6 @@
 {
-    "name": "example-react-router-framework-integrated-api",
+    "name": "oidc-spa_react-router-framework-integrated-api-example",
+    "description": "React Router Framework with Integrated API:A [React Router](https://reactrouter.com/) 8 Framework-mode application using [experimental API-only rendering](https://reactrouter.com/start/framework/rendering#api-only-mode-unstable). Combines a static frontend with runtime server loaders, actions, and resource routes, without request-time React SSR. React Router hosts the todo REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (6)",
     "private": true,
     "type": "module",
     "scripts": {

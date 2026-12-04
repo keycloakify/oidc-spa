@@ -1,5 +1,6 @@
 {
-    "name": "next-example",
+    "name": "oidc-spa_next-example",
+    "description": "Next.js:A [Next.js](https://nextjs.org/) 16 App Router application with a backend REST API implemented through [Route Handlers](https://nextjs.org/docs/app/getting-started/route-handlers) and an alternative [tRPC](https://trpc.io/) example. Both are protected by OAuth 2.0 access tokens, with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (4)",
     "version": "0.1.0",
     "private": true,
     "scripts": {
