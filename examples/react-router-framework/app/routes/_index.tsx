@@ -1,79 +1,118 @@
-import { Suspense } from "react";
-import type { Route } from "./+types/_index";
-import { useOidc } from "~/oidc";
+import { Link } from "react-router";
 
-export function meta({}: Route.MetaArgs) {
-    return [
-        { title: "oidc-spa + React Router Framework mode" },
-        {
-            name: "description",
-            content: "A minimal React Router + oidc-spa demonstration with Tailwind CSS."
-        }
-    ];
-}
+const sourceUrl = "https://github.com/keycloakify/oidc-spa/blob/main/examples/react-router-framework";
 
-export default function Home() {
+export default function HomePage() {
     return (
-        <section className="space-y-8">
-            <div className="space-y-3">
-                <p className="text-sm uppercase tracking-wide text-slate-400">Quick start</p>
-                <div className="flex flex-wrap items-center gap-3">
-                    <h1 className="text-3xl font-semibold text-white pt-1 pb-1">
-                        A calm place to try oidc-spa
-                    </h1>
-                    <Greeting />
-                </div>
-                <p className="text-base text-slate-300">
-                    Use the header actions to authenticate, then explore the protected page to see how
-                    user information and account actions surface in the UI.
+        <article className="home-guide">
+            <h1>oidc-spa + React Router Framework</h1>
+            <p>
+                A Framework-mode SPA with <code>ssr: false</code>, client loaders and actions, and an
+                independent Express REST API and tRPC backend. Pages render in the browser; there is no
+                per-request server rendering and no prerendering in this reference setup.
+            </p>
+            <p>
+                Register the application's <strong>home URL</strong> as its redirect URI:
+                <code> http://app.localhost:3000/</code> locally, or, for example,
+                <code> https://mycompany.com/dashboard/</code> when the application basename is
+                <code> /dashboard/</code>. No callback route is required.
+            </p>
+            <div className="example-links">
+                <Link to="/todo-list-api">
+                    <strong>Todos · API</strong>
+                    <span>Client loaders and actions call the Express REST API.</span>
+                </Link>
+                <Link to="/todo-list-trpc">
+                    <strong>Todos · tRPC</strong>
+                    <span>The same todos through a typed tRPC client.</span>
+                </Link>
+                <Link to="/todo-list-admin">
+                    <strong>Todo List Admin</strong>
+                    <span>Manage todos across users with an admin role.</span>
+                </Link>
+            </div>
+            <section>
+                <h2>How the integration works</h2>
+                <ol>
+                    <li>
+                        <p>
+                            <a href={`${sourceUrl}/vite.config.ts`}>
+                                <code>vite.config.ts</code>
+                            </a>{" "}
+                            registers the oidc-spa plugin to initialize authentication and browser
+                            security before application code runs. Public pages handle{" "}
+                            <code>isOidcReady</code> while initialization completes. The default
+                            Framework client entry is sufficient.
+                        </p>
+                    </li>
+                    <li>
+                        <p>
+                            <a href={`${sourceUrl}/app/oidc.ts`}>
+                                <code>app/oidc.ts</code>
+                            </a>{" "}
+                            defines the client user and provider settings. Choose a provider in{" "}
+                            <code>.env</code>. The registered redirect URI is the home URL, including the
+                            application basename.
+                        </p>
+                    </li>
+                    <li>
+                        <p>
+                            <code>app/routes.ts</code> discovers file routes and wraps
+                            <code> _auth/</code> in a pathless layout. Its <code>clientMiddleware</code>
+                            calls <code>enforceLogin(args)</code> before protected client
+                            loaders/actions.
+                        </p>
+                    </li>
+                    <li>
+                        <p>
+                            The todo pages use <code>clientLoader</code> and <code>clientAction</code>.
+                            These run in the browser and call <code>fetchWithAuth()</code> or tRPC. React
+                            Router forms submit client actions and then revalidate loader data.
+                        </p>
+                    </li>
+                    <li>
+                        <p>
+                            <code>server/</code> hosts the independent Express backend. Every REST
+                            handler and tRPC procedure validates the access token; admin operations also
+                            enforce the role. Both APIs share one todo store. An existing backend can
+                            replace this directory without changing the frontend architecture.
+                        </p>
+                    </li>
+                </ol>
+            </section>
+            <section>
+                <h2>Run and deploy</h2>
+                <p>
+                    Run <code>npm install</code>, then <code>npm run dev</code>. React Router listens on
+                    port 3000 and proxies <code>/api</code> to Express on port 3001. Run
+                    <code> npm run typecheck</code>, <code>npm run build</code>, and{" "}
+                    <code>npm start</code>
+                    to check the build and serve the static frontend with its API.
                 </p>
-            </div>
-
-            <div className="grid gap-4 sm:grid-cols-2">
-                <InfoCard
-                    title="Sign in"
-                    body="Header actions reflect your auth state and show the decoded ID token picture claim."
-                />
-                <InfoCard
-                    title="Visit /protected"
-                    body="Try the protected link; unauthenticated sessions are redirected to log in."
-                />
-                <InfoCard
-                    title="Auto logout"
-                    body="Inactivity-triggered logouts display a gentle overlay warning first."
-                />
-                <InfoCard
-                    title="Switch provider"
-                    body="Point .env.local at Auth0, Entra ID, Google OAuth or Keycloak (default)."
-                />
-                <InfoCard
-                    title="Debug log"
-                    body="Pop open devtools to see extra auth state logs from oidc-spa."
-                />
-                <InfoCard
-                    title="Early render"
-                    body="This demo renders immediately; drop the Suspense boundary if you prefer waiting."
-                />
-            </div>
-        </section>
-    );
-}
-
-function Greeting() {
-    const { isUserLoggedIn, decodedIdToken } = useOidc();
-
-    return (
-        <div className="inline-flex items-center rounded-full border border-slate-800 bg-slate-900 px-4 py-2 text-sm font-medium text-slate-200">
-            {isUserLoggedIn ? `Signed in as ${decodedIdToken.name}` : `Browsing as a guest`}
-        </div>
-    );
-}
-
-function InfoCard({ title, body }: { title: string; body: string }) {
-    return (
-        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-4 shadow-sm shadow-slate-950/40">
-            <p className="text-sm font-semibold text-white">{title}</p>
-            <p className="mt-1 text-sm text-slate-300">{body}</p>
-        </div>
+                <p>
+                    <code>vercel.json</code> deploys <code>build/client</code> to the CDN and adapts
+                    Express through <code>api/index-vercel.ts</code>. Other hosts can serve the static
+                    files and proxy API requests separately. See the README for provider and API setup.
+                </p>
+            </section>
+            <section>
+                <h2>Other Framework setups</h2>
+                <p>
+                    For static public pages, see{" "}
+                    <a href="https://github.com/keycloakify/oidc-spa/tree/main/examples/react-router-framework-prerendered">
+                        the prerendered variant
+                    </a>
+                    . For server loaders/actions and resource routes, see{" "}
+                    <a href="https://github.com/keycloakify/oidc-spa/tree/main/examples/react-router-framework-integrated-api">
+                        the integrated-API variant
+                    </a>
+                    , which uses experimental React Router APIs.
+                </p>
+            </section>
+            <footer className="guide-links">
+                <a href={`${sourceUrl}/README.md`}>Example README ↗</a>
+                <a href={sourceUrl}>Browse source ↗</a>
+            </footer>
+        </article>
     );
 }

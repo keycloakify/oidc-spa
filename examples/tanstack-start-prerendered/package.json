@@ -1,0 +1,31 @@
+{
+    "name": "oidc-spa_tanstack-start-prerendered-example",
+    "description": "TanStack Start with Prerendering:A follow-up to the reference [TanStack Start](https://tanstack.com/start/latest) example showing the changes needed to [prerender pages](https://tanstack.com/start/latest/docs/framework/react/guide/static-prerendering) at build time and serve the frontend through a CDN, while retaining backend server features. Public pages arrive as complete HTML, readable even with JavaScript disabled. Protected pages arrive with a prerendered layout, and their content appears once authentication is established. No page rendering is needed on each request. (2)",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite dev",
+        "build": "vite build && tsc --noEmit"
+    },
+    "dependencies": {
+        "oidc-spa": "next",
+        "@tanstack/react-router": "1.170.46",
+        "@tanstack/react-start": "1.169.7",
+        "@upstash/redis": "1.41.1",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "zod": "4.6.7"
+    },
+    "devDependencies": {
+        "@types/node": "26.6.11",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "@vitejs/plugin-react": "6.3.0",
+        "typescript": "7.0.2",
+        "vite": "8.4.0",
+        "nitro": "3.0.261103-rc"
+    },
+    "imports": {
+        "#/*": "./src/*"
+    }
+}

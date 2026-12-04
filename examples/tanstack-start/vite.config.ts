@@ -1,20 +1,26 @@
-import { defineConfig } from "vite";
-import { devtools } from "@tanstack/devtools-vite";
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
+import { defineConfig } from "vite";
 import viteReact from "@vitejs/plugin-react";
-import tailwindcss from "@tailwindcss/vite";
 import { nitro } from "nitro/vite";
 import { oidcSpa } from "oidc-spa/vite-plugin";
 
-const config = defineConfig({
+export default defineConfig({
+    server: {
+        // oidc-spa: Keep a fixed port for the redirect URI registered with your provider.
+        strictPort: true,
+        port: 3000,
+        // oidc-spa: This hostname is only needed for Auth0.
+        host: "app.localhost"
+    },
     resolve: {
         tsconfigPaths: true
     },
     plugins: [
-        devtools(),
-        nitro({ rollupConfig: { external: [/^@sentry\//] } }),
-        tailwindcss(),
+        nitro(),
+        // For a static prerendered frontend (spa.enabled and prerender.enabled: true),
+        // see examples/tanstack-start-prerendered.
         tanstackStart(),
+        viteReact(),
         oidcSpa({
             browserRuntimeFreeze: {
                 enabled: true
@@ -24,9 +30,6 @@ const config = defineConfig({
                 enabled: true,
                 mode: "auto"
             }
-        }),
-        viteReact()
+        })
     ]
 });
-
-export default config;

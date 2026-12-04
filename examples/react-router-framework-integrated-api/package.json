@@ -1,0 +1,38 @@
+{
+    "name": "oidc-spa_react-router-framework-integrated-api-example",
+    "description": "React Router Framework with Integrated API:A [React Router](https://reactrouter.com/) 8 Framework-mode application using [experimental API-only rendering](https://reactrouter.com/start/framework/rendering#api-only-mode-unstable). Combines a static frontend with runtime server loaders, actions, and resource routes, without request-time React SSR. React Router hosts the todo REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (6)",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "react-router dev",
+        "build": "react-router build",
+        "start": "node --env-file-if-exists=.env ./node_modules/@react-router/serve/bin.cjs ./build/server/index.js",
+        "typecheck": "react-router typegen && tsc"
+    },
+    "dependencies": {
+        "@react-router/node": "8.5.3",
+        "@react-router/serve": "8.5.3",
+        "@remix-run/node-fetch-server": "1.0.1",
+        "@trpc/client": "11.32.2",
+        "@trpc/server": "11.32.2",
+        "@upstash/redis": "1.41.1",
+        "isbot": "5.2.4",
+        "oidc-spa": "next",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "react-router": "8.5.3",
+        "zod": "4.6.7"
+    },
+    "devDependencies": {
+        "@react-router/dev": "8.5.3",
+        "@react-router/fs-routes": "8.5.3",
+        "@types/node": "26.6.11",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "typescript": "7.0.2",
+        "vite": "8.4.0"
+    },
+    "engines": {
+        "node": ">=22.22.0"
+    }
+}
