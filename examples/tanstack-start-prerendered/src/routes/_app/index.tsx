@@ -39,6 +39,13 @@ function Home() {
                     <strong>Try API routes</strong>
                     <span>The same todos, using fetchWithAuth and oidcRequestMiddleware.</span>
                 </Link>
+                <Link to="/todo-list-rsc">
+                    <strong>Try React Server Components</strong>
+                    <span>
+                        Render your todos as Markdown on the server without shipping the parser to the
+                        browser.
+                    </span>
+                </Link>
             </div>
             <p>
                 You can also explore <Link to="/todo-list-admin">admin-only access</Link> and your

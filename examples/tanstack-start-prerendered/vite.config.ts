@@ -1,6 +1,7 @@
 import { tanstackStart } from "@tanstack/react-start/plugin/vite";
 import { defineConfig } from "vite";
 import viteReact from "@vitejs/plugin-react";
+import rsc from "@vitejs/plugin-rsc";
 import { nitro } from "nitro/vite";
 import { oidcSpa } from "oidc-spa/vite-plugin";
 
@@ -18,6 +19,7 @@ export default defineConfig(({ isPreview }) => ({
     plugins: [
         nitro(),
         tanstackStart({
+            rsc: { enabled: true },
             prerender: { enabled: true },
             spa: {
                 enabled: true,
@@ -26,6 +28,7 @@ export default defineConfig(({ isPreview }) => ({
                 maskPath: "/?__spa_shell"
             }
         }),
+        rsc(),
         viteReact(),
         oidcSpa({
             enableRoutingCookie: false,
