@@ -15,6 +15,7 @@ import { Route as InactivityLogoutRouteImport } from './routes/inactivity-logout
 import { Route as AuthenticatedAccountRouteImport } from './routes/_authenticated/account'
 import { Route as AuthenticatedTodoListAdminRouteImport } from './routes/_authenticated/todo-list-admin'
 import { Route as AuthenticatedTodoListApiRouteImport } from './routes/_authenticated/todo-list-api'
+import { Route as AuthenticatedTodoListRscRouteImport } from './routes/_authenticated/todo-list-rsc'
 import { Route as AuthenticatedTodoListServerFunctionRouteImport } from './routes/_authenticated/todo-list-server-function'
 import { Route as ApiTodosRouteImport } from './routes/api/todos'
 
@@ -49,6 +50,12 @@ const AuthenticatedTodoListApiRoute =
     path: '/todo-list-api',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedTodoListRscRoute =
+  AuthenticatedTodoListRscRouteImport.update({
+    id: '/todo-list-rsc',
+    path: '/todo-list-rsc',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedTodoListServerFunctionRoute =
   AuthenticatedTodoListServerFunctionRouteImport.update({
     id: '/todo-list-server-function',
@@ -67,6 +74,7 @@ export interface FileRoutesByFullPath {
   '/account': typeof AuthenticatedAccountRoute
   '/todo-list-admin': typeof AuthenticatedTodoListAdminRoute
   '/todo-list-api': typeof AuthenticatedTodoListApiRoute
+  '/todo-list-rsc': typeof AuthenticatedTodoListRscRoute
   '/todo-list-server-function': typeof AuthenticatedTodoListServerFunctionRoute
   '/api/todos': typeof ApiTodosRoute
 }
@@ -76,6 +84,7 @@ export interface FileRoutesByTo {
   '/account': typeof AuthenticatedAccountRoute
   '/todo-list-admin': typeof AuthenticatedTodoListAdminRoute
   '/todo-list-api': typeof AuthenticatedTodoListApiRoute
+  '/todo-list-rsc': typeof AuthenticatedTodoListRscRoute
   '/todo-list-server-function': typeof AuthenticatedTodoListServerFunctionRoute
   '/api/todos': typeof ApiTodosRoute
 }
@@ -87,6 +96,7 @@ export interface FileRoutesById {
   '/_authenticated/account': typeof AuthenticatedAccountRoute
   '/_authenticated/todo-list-admin': typeof AuthenticatedTodoListAdminRoute
   '/_authenticated/todo-list-api': typeof AuthenticatedTodoListApiRoute
+  '/_authenticated/todo-list-rsc': typeof AuthenticatedTodoListRscRoute
   '/_authenticated/todo-list-server-function': typeof AuthenticatedTodoListServerFunctionRoute
   '/api/todos': typeof ApiTodosRoute
 }
@@ -98,6 +108,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/todo-list-admin'
     | '/todo-list-api'
+    | '/todo-list-rsc'
     | '/todo-list-server-function'
     | '/api/todos'
   fileRoutesByTo: FileRoutesByTo
@@ -107,6 +118,7 @@ export interface FileRouteTypes {
     | '/account'
     | '/todo-list-admin'
     | '/todo-list-api'
+    | '/todo-list-rsc'
     | '/todo-list-server-function'
     | '/api/todos'
   id:
@@ -117,6 +129,7 @@ export interface FileRouteTypes {
     | '/_authenticated/account'
     | '/_authenticated/todo-list-admin'
     | '/_authenticated/todo-list-api'
+    | '/_authenticated/todo-list-rsc'
     | '/_authenticated/todo-list-server-function'
     | '/api/todos'
   fileRoutesById: FileRoutesById
@@ -172,6 +185,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedTodoListApiRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/todo-list-rsc': {
+      id: '/_authenticated/todo-list-rsc'
+      path: '/todo-list-rsc'
+      fullPath: '/todo-list-rsc'
+      preLoaderRoute: typeof AuthenticatedTodoListRscRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/todo-list-server-function': {
       id: '/_authenticated/todo-list-server-function'
       path: '/todo-list-server-function'
@@ -193,6 +213,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedAccountRoute: typeof AuthenticatedAccountRoute
   AuthenticatedTodoListAdminRoute: typeof AuthenticatedTodoListAdminRoute
   AuthenticatedTodoListApiRoute: typeof AuthenticatedTodoListApiRoute
+  AuthenticatedTodoListRscRoute: typeof AuthenticatedTodoListRscRoute
   AuthenticatedTodoListServerFunctionRoute: typeof AuthenticatedTodoListServerFunctionRoute
 }
 
@@ -200,6 +221,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedAccountRoute: AuthenticatedAccountRoute,
   AuthenticatedTodoListAdminRoute: AuthenticatedTodoListAdminRoute,
   AuthenticatedTodoListApiRoute: AuthenticatedTodoListApiRoute,
+  AuthenticatedTodoListRscRoute: AuthenticatedTodoListRscRoute,
   AuthenticatedTodoListServerFunctionRoute:
     AuthenticatedTodoListServerFunctionRoute,
 }

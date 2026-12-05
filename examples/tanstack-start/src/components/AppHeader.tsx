@@ -17,6 +17,7 @@ export function AppHeader() {
                     </Link>
                     <Link to="/todo-list-server-function">Todos · Server function</Link>
                     <Link to="/todo-list-api">Todos · API</Link>
+                    <Link to="/todo-list-rsc">Todos · RSC</Link>
                     {isUserLoggedIn && user.canSeeAdminNavigation && (
                         <Link to="/todo-list-admin">Admin</Link>
                     )}

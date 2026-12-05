@@ -27,9 +27,16 @@ function Home() {
                         The same todos, using <code>fetch</code> and <code>oidcRequestMiddleware</code>.
                     </span>
                 </Link>
+                <Link to="/todo-list-rsc">
+                    <strong>Try React Server Components</strong>
+                    <span>
+                        Render your todos as Markdown on the server without shipping the parser to the
+                        browser.
+                    </span>
+                </Link>
             </div>
             <p>
-                Both versions share the same per-user data. You can also explore{" "}
+                All three versions share the same per-user data. You can also explore{" "}
                 <Link to="/todo-list-admin">admin-only access</Link> and your{" "}
                 <Link to="/account">account page</Link>.
             </p>
