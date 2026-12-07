@@ -4,6 +4,24 @@ import type { HonoRequest } from "hono";
 import type { FastifyRequest } from "fastify";
 import type { ValidateAndGetAccessTokenClaims } from "./types";
 
+const proxyHeaderNames = [
+    "Forwarded",
+    "X-Forwarded-Proto",
+    "X-Forwarded-Host",
+    "X-Forwarded-Port",
+    "X-Forwarded-Prefix",
+    "X-Original-URL",
+    "X-Original-URI",
+    "X-Rewrite-URL",
+    "X-Forwarded-Uri",
+    "X-Forwarded-Protocol",
+    "X-Url-Scheme",
+    "X-Forwarded-Ssl",
+    "Front-End-Https"
+] as const;
+
+const requestHeaderNames = ["Authorization", "DPoP", ...proxyHeaderNames] as const;
+
 export type AnyRequest =
     | AnyRequest.Unified
     | AnyRequest.RequestLike
@@ -21,10 +39,8 @@ export namespace AnyRequest {
             ":authority": string;
             ":path": string;
         };
-        headers: Record<
-            "Authorization" | "DPoP" | "Forwarded" | "X-Forwarded-Proto" | "X-Forwarded-Host",
-            string | undefined
-        >;
+        headers: Record<"Authorization" | "DPoP", string | undefined> &
+            Partial<Record<(typeof proxyHeaderNames)[number], string | undefined>>;
     };
 
     export type IncomingMessageLike = {
@@ -134,15 +150,7 @@ function anyRequestToUnified(req: AnyRequest): AnyRequest.Unified {
                 ":scheme": url.protocol.replace(/:$/, "")
             },
             headers: objectFromEntries(
-                (
-                    [
-                        "Authorization",
-                        "DPoP",
-                        "Forwarded",
-                        "X-Forwarded-Proto",
-                        "X-Forwarded-Host"
-                    ] as const
-                ).map(name => [name, req.headers.get(name) ?? undefined])
+                requestHeaderNames.map(name => [name, req.headers.get(name) ?? undefined])
             )
         };
     }
@@ -150,9 +158,7 @@ function anyRequestToUnified(req: AnyRequest): AnyRequest.Unified {
     if (isIncomingMessage(req)) {
         const getHeaderValue = (name: string) => {
             const value = req.headers[name.toLowerCase()];
-            if (typeof value === "string" && value.length > 0) {
-                return value.split(",")[0].trim();
-            }
+            return Array.isArray(value) ? value.join(", ") : value;
         };
 
         if (req.method === undefined || req.url === undefined) {
@@ -168,17 +174,7 @@ function anyRequestToUnified(req: AnyRequest): AnyRequest.Unified {
                 ":authority": getHeaderValue(":authority") || getHeaderValue("host") || "localhost",
                 ":path": req.originalUrl ?? req.url
             },
-            headers: objectFromEntries(
-                (
-                    [
-                        "Authorization",
-                        "DPoP",
-                        "Forwarded",
-                        "X-Forwarded-Proto",
-                        "X-Forwarded-Host"
-                    ] as const
-                ).map(name => [name, getHeaderValue(name)])
-            )
+            headers: objectFromEntries(requestHeaderNames.map(name => [name, getHeaderValue(name)]))
         };
     }
 
@@ -218,6 +214,7 @@ const requestAuthContextByRequest_dontTrustProxy = new WeakMap<
 
 export function extractRequestAuthContext(params: {
     request: AnyRequest;
+    /** Trust proxy headers describing the public origin, original URL, and stripped path prefix. */
     trustProxy: boolean;
 }): RequestAuthContext | undefined {
     const { request, trustProxy } = params;
@@ -293,90 +290,94 @@ function extractRequestAuthContext_nonMemoized(params: {
 
         const url = new URL(`${ps[":scheme"]}://${ps[":authority"]}${ps[":path"]}`);
 
-        read_proxy_forwarded_values: {
-            if (!trustProxy) {
-                break read_proxy_forwarded_values;
-            }
+        if (trustProxy) {
+            const { headers } = request_unified;
+            const unquote = (value: string) =>
+                value
+                    .trim()
+                    .replace(/^"(.*)"$/, "$1")
+                    .replace(/\\(.)/g, "$1");
+            const first = (value: string | undefined) =>
+                value === undefined ? undefined : unquote(value.split(",")[0]) || undefined;
 
-            const forwardedParams: { proto: string | undefined; host: string | undefined } = (() => {
-                // Reverse proxies may terminate TLS; honor forwarded headers to rebuild the externally visible URL.
-                const forwardedHeader = request_unified.headers["Forwarded"];
-
-                if (forwardedHeader === undefined) {
-                    return { proto: undefined, host: undefined };
-                }
-
-                const [firstEntry] = forwardedHeader.split(",");
-                const tokens = firstEntry.trim().split(";");
-
-                const getTokenValue = (name: string) => {
-                    const token = tokens.find(token =>
-                        token.trim().toLowerCase().startsWith(`${name.toLowerCase()}=`)
-                    );
-
-                    if (token === undefined) {
-                        return undefined;
-                    }
-
-                    const [, rawValue] = token.split("=");
-
-                    return rawValue?.replace(/^"|"$/g, "").trim();
-                };
-
-                return {
-                    proto: getTokenValue("proto"),
-                    host: getTokenValue("host")
-                };
-            })();
-
-            {
-                const forwardedProto = (() => {
-                    if (forwardedParams.proto) {
-                        return forwardedParams.proto;
-                    }
-
-                    const value = request_unified.headers["X-Forwarded-Proto"];
-
-                    if (value === undefined) {
-                        return undefined;
-                    }
-
-                    return value.split(",")[0]?.trim();
-                })();
-
-                const forwardedProto_normalized = (() => {
-                    if (forwardedProto === undefined) {
-                        return undefined;
-                    }
-
-                    const proto = forwardedProto.replace(/:$/, "").toLowerCase();
-
-                    return proto === "http" || proto === "https" ? proto : undefined;
-                })();
-
-                if (forwardedProto_normalized !== undefined) {
-                    url.protocol = `${forwardedProto_normalized}:`;
+            // Read the first available proto/host across proxy hops, including quoted values.
+            const forwarded: { proto?: string; host?: string } = {};
+            for (const match of (headers.Forwarded ?? "").matchAll(
+                /(?:^|[;,])\s*([\w-]+)\s*=\s*("(?:\\.|[^"\\])*"|[^;,\s]+)/g
+            )) {
+                const name = match[1].toLowerCase();
+                if (name === "proto" || name === "host") {
+                    forwarded[name] ??= unquote(match[2]);
                 }
             }
 
-            {
-                const forwardedHost = (() => {
-                    if (forwardedParams.host) {
-                        return forwardedParams.host;
-                    }
+            const proto = [
+                forwarded.proto,
+                first(headers["X-Forwarded-Proto"]),
+                first(headers["X-Forwarded-Protocol"]),
+                first(headers["X-Url-Scheme"])
+            ]
+                .map(value => value?.replace(/:$/, "").toLowerCase())
+                .find(value => value === "http" || value === "https");
+            const ssl = first(headers["X-Forwarded-Ssl"]) ?? first(headers["Front-End-Https"]);
+            if (proto !== undefined) {
+                url.protocol = `${proto}:`;
+            } else if (ssl !== undefined && /^(on|true|1|https)$/i.test(ssl)) {
+                url.protocol = "https:";
+            } else if (ssl !== undefined && /^(off|false|0|http)$/i.test(ssl)) {
+                url.protocol = "http:";
+            }
 
-                    const value = request_unified.headers["X-Forwarded-Host"];
+            let hostHasPort = false;
+            for (const host of [forwarded.host, first(headers["X-Forwarded-Host"])]) {
+                if (!host || !URL.canParse(`${url.protocol}//${host}`)) continue;
+                const origin = new URL(`${url.protocol}//${host}`);
+                if (
+                    origin.username ||
+                    origin.password ||
+                    origin.pathname !== "/" ||
+                    origin.search ||
+                    origin.hash
+                )
+                    continue;
 
-                    if (!value) {
-                        return undefined;
-                    }
+                // Setting URL.host alone retains the internal port when the public host has none.
+                url.hostname = origin.hostname;
+                url.port = origin.port;
+                hostHasPort = /:\d+$/.test(host);
+                break;
+            }
+            const port = first(headers["X-Forwarded-Port"]);
+            if (!hostHasPort && port !== undefined && /^\d+$/.test(port) && Number(port) <= 65535) {
+                url.port = port;
+            }
 
-                    return value.split(",")[0]?.trim();
-                })();
+            // An original URL/URI is more precise than a stripped-prefix hint.
+            for (const name of [
+                "X-Original-URL",
+                "X-Original-URI",
+                "X-Rewrite-URL",
+                "X-Forwarded-Uri"
+            ] as const) {
+                const original = headers[name]?.trim();
+                if (!original || !URL.canParse(original, `${url.origin}/`)) continue;
+                const originalUrl = new URL(original, `${url.origin}/`);
+                if (
+                    !/^https?:$/.test(originalUrl.protocol) ||
+                    originalUrl.username ||
+                    originalUrl.password
+                )
+                    continue;
+                return `${originalUrl.origin}${originalUrl.pathname}`;
+            }
 
-                if (forwardedHost) {
-                    url.host = forwardedHost;
-                }
+            const prefix = (headers["X-Forwarded-Prefix"] ?? "")
+                .split(",")
+                .map(value => unquote(value).replace(/^\/+|\/+$/g, ""))
+                .filter(Boolean)
+                .join("/");
+            if (prefix && url.pathname !== `/${prefix}` && !url.pathname.startsWith(`/${prefix}/`)) {
+                url.pathname = `/${prefix}${url.pathname}`;
             }
         }
 
