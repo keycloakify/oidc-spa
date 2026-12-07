@@ -63,9 +63,9 @@ const sourceUrl = "https://github.com/keycloakify/oidc-spa/tree/main/examples/nu
                         <code>server/api/todos.get.ts</code> and <code>todos.post.ts</code> implement the
                         REST API. The page uses <code>useFetch()</code> and authenticated
                         <code>$fetch()</code> requests. Admin endpoints live under
-                        <code>server/api/admin/</code>. Every request is authenticated with
-                        <code>oidc-spa/server</code>, and admin operations also check authorization on
-                        the server.
+                        <code>server/api/todos/all.get.ts</code> and the todo DELETE route. Every request
+                        is authenticated with <code>oidc-spa/server</code>, and admin operations also
+                        check authorization on the server.
                     </p>
                 </li>
                 <li>

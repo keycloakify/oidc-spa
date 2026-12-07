@@ -5,25 +5,30 @@ import {
     useRouteError,
     type ActionFunctionArgs
 } from "react-router";
-import { TRPCClientError } from "@trpc/client";
-import { trpc } from "~/trpc";
+import { isRouteErrorResponse } from "react-router";
+import type { TodoItem } from "../../server/data/todos";
+import { fetchWithAuth } from "~/oidc";
 
-export function loader() {
-    return trpc.todos.listAllUserTodos.query();
+export async function loader(): Promise<{ userId: string; todos: TodoItem[] }[]> {
+    const response = await fetchWithAuth("/api/express/todos/all");
+    if (!response.ok) throw response;
+    return response.json();
 }
 
 export async function action({ request }: ActionFunctionArgs) {
     const formData = await request.formData();
-    await trpc.todos.delete.mutate({
-        userId: String(formData.get("userId") ?? ""),
-        todoId: Number(formData.get("todoId"))
+    const userId = String(formData.get("userId"));
+    const todoId = Number(formData.get("todoId"));
+    const response = await fetchWithAuth(`/api/express/todos/${encodeURIComponent(userId)}/${todoId}`, {
+        method: "DELETE"
     });
+    if (!response.ok) throw response;
     return null;
 }
 
 export function ErrorBoundary() {
     const error = useRouteError();
-    if (!(error instanceof TRPCClientError) || error.data?.code !== "FORBIDDEN") throw error;
+    if (!isRouteErrorResponse(error) || error.status !== 403) throw error;
     return <AccessDenied />;
 }
 

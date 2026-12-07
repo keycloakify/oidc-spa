@@ -65,9 +65,10 @@ import { RouterLink } from '@angular/router';
             <p>
               This example uses an async getter in
               <a [href]="sourceUrl + '/src/app/app.config.ts'"><code>app.config.ts</code></a
-              >. It fetches public environment values from <code>/api/oidc-client-env</code> and
-              builds the browser configuration in Angular. This endpoint is a convenience for this
-              demo; your API does not need to provide one.
+              >. It fetches public environment values from
+              <code>/api/express/oidc-client-env</code> and builds the browser configuration in
+              Angular. This endpoint is a convenience for this demo; your API does not need to
+              provide one.
             </p>
             <p>
               Choose <code>OIDC_PROVIDER</code> in <code>.env</code>: Keycloak, Auth0, Microsoft
@@ -115,6 +116,18 @@ import { RouterLink } from '@angular/router';
             </p>
           </li>
           <li>
+            <h3>Assemble the server and choose an entry point</h3>
+            <p>
+              <code>server/handlers/index.ts</code> dispatches standard Web requests to the Express
+              API. <code>todos-express.ts</code> uses srvx to expose a Fetch handler.
+              <code>server/index.ts</code> starts the server with srvx, on port 3001 with
+              <code>--api-only</code> or port 3000 with the built frontend. The static handler uses
+              <code>srvx/static</code> for files and the SPA fallback.
+              <code>api/index-vercel.ts</code> exports a Fetch handler for the same API; Vercel
+              serves the static frontend separately.
+            </p>
+          </li>
+          <li>
             <h3>Validate tokens and authorize operations on the server</h3>
             <p>
               The included Express backend configures token validation separately in
@@ -129,10 +142,10 @@ import { RouterLink } from '@angular/router';
             <pre><code [textContent]="handlerExample"></code></pre>
             <p>
               Personal todos belong to the validated user's ID. Both admin endpoints call
-              <code>getUser(req)</code> and check <code>user.isAdmin</code> before listing
-              everyone's todos or deleting an item. The UI's <code>canSeeAdminNavigation</code> flag
-              controls navigation; the API independently enforces the <code>admin</code> role on
-              every request.
+              <code>getUser_express(req, res)</code> and check <code>user.isAdmin</code> before
+              listing everyone's todos or deleting an item. The UI's
+              <code>canSeeAdminNavigation</code> flag controls navigation; the API independently
+              enforces the <code>admin</code> role on every request.
             </p>
           </li>
           <li>
@@ -171,11 +184,11 @@ export class Home {
   issuerUri: 'https://auth.example.com',
   clientId: 'my-app',
 });`;
-  readonly requestExample = `this.http.get<TodoItem[]>('/api/todos', {
+  readonly requestExample = `this.http.get<TodoItem[]>('/api/express/todos', {
   context: new HttpContext().set(REQUIRE_ACCESS_TOKEN, true),
 });`;
   readonly handlerExample = `api.get('/todos', async (req, res) => {
-  const user = await getUser(req);
+  const user = await getUser_express(req, res);
   res.json(await getTodosStore().readTodos({ userId: user.id }));
 });`;
 }

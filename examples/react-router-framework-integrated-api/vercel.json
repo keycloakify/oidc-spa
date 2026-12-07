@@ -20,5 +20,10 @@
             "source": "/((?!api(?:/|$)|assets(?:/|$)).*)",
             "destination": "/index.html"
         }
-    ]
+    ],
+    "functions": {
+        "api/index.js": {
+            "includeFiles": [".env"]
+        }
+    }
 }

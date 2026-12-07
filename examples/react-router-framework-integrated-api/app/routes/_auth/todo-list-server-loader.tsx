@@ -1,7 +1,7 @@
 import { useEffect, useRef } from "react";
 import { Form, useNavigation } from "react-router";
 import type { Route } from "./+types/todo-list-server-loader";
-import { getUser } from "~/.server/oidc";
+import { getUser_request } from "~/.server/oidc";
 import { getTodosStore } from "~/.server/data/todos";
 
 export function headers() {
@@ -9,13 +9,13 @@ export function headers() {
 }
 
 export async function loader({ request }: Route.LoaderArgs) {
-    const user = await getUser(request);
+    const user = await getUser_request(request);
     const todos = await getTodosStore().readTodos({ userId: user.id });
     return { todos };
 }
 
 export async function action({ request }: Route.ActionArgs) {
-    const user = await getUser(request);
+    const user = await getUser_request(request);
     const formData = await request.formData();
     const name = formData.get("todo");
 

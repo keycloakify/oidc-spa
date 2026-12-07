@@ -36,7 +36,9 @@ export const appConfig: ApplicationConfig = {
     provideOidc(async (): Promise<RuntimeConfigs> => {
       const http = inject(HttpClient);
 
-      const env = await firstValueFrom(http.get<Record<string, string>>('/api/oidc-client-env'));
+      const env = await firstValueFrom(
+        http.get<Record<string, string>>('/api/express/oidc-client-env')
+      );
       const autoLogout_returnToUrl = () =>
         `/inactivity-logout?return_url=${encodeURIComponent(location.href)}`;
 

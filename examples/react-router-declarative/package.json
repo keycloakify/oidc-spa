@@ -4,10 +4,10 @@
     "private": true,
     "type": "module",
     "scripts": {
-        "dev": "concurrently --kill-others \"vite dev\" \"tsx watch server/index-node.ts --api-only\"",
+        "dev": "concurrently --kill-others \"vite dev\" \"tsx watch server/index.ts --api-only\"",
         "typecheck": "tsc --noEmit",
         "build:client": "vite build",
-        "build:server": "tsc --noEmit && esbuild server/index-node.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/index.mjs",
+        "build:server": "tsc --noEmit && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/index.mjs",
         "build": "npm run build:client && npm run build:server",
         "start": "node dist/server/index.mjs"
     },
@@ -20,8 +20,9 @@
         "oidc-spa": "next",
         "react": "19.2.8",
         "react-dom": "19.2.8",
-        "zod": "4.6.7",
-        "react-router": "8.5.0"
+        "react-router": "8.5.0",
+        "srvx": "1.0.8",
+        "zod": "4.6.7"
     },
     "devDependencies": {
         "@types/express": "5.0.6",

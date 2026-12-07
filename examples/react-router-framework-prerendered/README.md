@@ -53,7 +53,7 @@ Only public routes belong in the prerender list; do not prerender private user d
 ## CDN routing: Vercel in this example
 
 Select this example's directory as the Vercel project root. The included
-`vercel.json` serves existing prerendered HTML and assets, sends `/api/*` to the Express function,
+`vercel.json` serves existing prerendered HTML and assets, sends `/api/*` to the Fetch handler function,
 and falls back to `__spa-fallback.html` for other frontend requests. The `/api` and `/assets`
 namespaces are example choices; update the rules if you change them.
 
@@ -75,3 +75,36 @@ Prerendering is independent of how the API is hosted. Apply these changes to
 route-discovery backend rules. The same public pages and fallback can be static while the
 Framework server executes loaders/actions. That combination inherits the integrated variant's
 unstable-API and deployment limitations.
+
+## Server organization
+
+Each handler exposes `fetch(request)`, returning a standard Web `Response`:
+
+-   `server/handlers/todos-express.ts` handles `/api/express/*` with Express, using
+    `toFetchHandler` from `srvx/node` to expose a Fetch handler.
+-   `server/handlers/todos-trpc.ts` handles `/api/trpc/*` with tRPC's Fetch adapter.
+-   `server/handlers/serve-client.ts` uses `staticMiddleware` from `srvx/static` to
+    serve `build/client`, with the cache policy and SPA fallback for self hosting.
+
+`server/handlers/index.ts` dispatches requests to the matching API handler.
+When `doServeClient` is enabled, unmatched requests go to `serve-client`; otherwise
+they return 404.
+
+`server/index.ts` loads `.env` and starts the shared Fetch handler with `serve`
+from `srvx`. With `--api-only` it listens on port 3001 and leaves frontend serving to Vite.
+Otherwise it serves the API and built frontend on port 3000.
+
+`api/index-vercel.ts` exports a `{ fetch }` object using the same API handlers with
+`doServeClient: false`. Vercel manages incoming requests and serves the frontend
+from its static CDN. This entry point does not start the standalone Node server.
+
+`server/data/todos` stores todos in local JSON files, or in Upstash Redis when
+`KV_REST_API_URL` and `KV_REST_API_TOKEN` are configured. The REST page types responses
+as `TodoItem[]`; tRPC infers types from its server router.
+
+There is no SSR or TanStack Start server runtime. If you already have a backend,
+keep the SPA and replace the example API calls with requests to that backend.
+
+The static handler serves existing prerendered pages first and uses
+`__spa-fallback.html` for unmatched page paths. The API handlers and entry points
+match the reference example.

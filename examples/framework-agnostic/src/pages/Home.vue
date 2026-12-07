@@ -9,8 +9,8 @@ const sourceUrl = "https://github.com/keycloakify/oidc-spa/blob/main/examples/fr
         <h1>oidc-spa + Vue</h1>
         <p>
             A minimal todo app showing OpenID Connect across the stack. Vue Router and Vite run the SPA;
-            Express hosts a REST API and tRPC. Both APIs authenticate access tokens and use the same todo
-            store.
+            A Node HTTP server hosts an Express REST API and tRPC. Both APIs authenticate access tokens
+            and use the same todo store.
         </p>
         <p class="guide-note">
             This example uses <code>oidc-spa/client</code>. The Vue integration lives in this app's
@@ -91,15 +91,29 @@ const user = useUser();</code></pre>
 });</code></pre>
                 </li>
                 <li>
+                    <h3>Assemble the server and choose an entry point</h3>
+                    <p>
+                        <code>server/handlers/index.ts</code> dispatches standard Web requests to
+                        <code>todos-express.ts</code> and <code>todos-trpc.ts</code>. Each handler
+                        returns a <code>Response</code>; srvx bridges the Express app to Fetch.
+                        <code>server/index.ts</code> starts the server with srvx, on port 3001 with
+                        <code>--api-only</code> or port 3000 with the built frontend. The static handler
+                        uses <code>srvx/static</code> for files and the SPA fallback.
+                        <code>api/index-vercel.ts</code> exports a <code>{ fetch }</code> object for the
+                        same APIs; Vercel serves the static frontend separately.
+                    </p>
+                </li>
+                <li>
                     <h3>Authenticate both API implementations</h3>
                     <p>
                         The tRPC client attaches an access token to <code>/api/trpc</code> requests. The
-                        REST page uses <code>fetchWithAuth()</code> for <code>/api/todos</code>. Every
-                        backend operation validates authentication, personal todos are scoped to the user
-                        ID, and admin procedures also check the admin role. Hiding the Admin link is only
-                        a UI convenience. DPoP is handled by oidc-spa's early initialization.
+                        REST page uses <code>fetchWithAuth()</code> for <code>/api/express/todos</code>.
+                        Every backend operation validates authentication, personal todos are scoped to
+                        the user ID, and REST admin handlers also check the admin role. Hiding the Admin
+                        link is only a UI convenience. DPoP is handled by oidc-spa's early
+                        initialization.
                     </p>
-                    <pre><code>const response = await fetchWithAuth("/api/todos");</code></pre>
+                    <pre><code>const response = await fetchWithAuth("/api/express/todos");</code></pre>
                 </li>
                 <li>
                     <h3>Resume after inactivity logout</h3>

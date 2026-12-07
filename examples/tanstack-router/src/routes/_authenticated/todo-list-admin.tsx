@@ -1,14 +1,19 @@
 import { useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { trpc } from "~/trpc";
-import { TRPCClientError } from "@trpc/client";
+import { fetchWithAuth } from "~/oidc";
+import type { TodoItem } from "../../../server/data/todos/index.js";
 
 export const Route = createFileRoute("/_authenticated/todo-list-admin")({
-    loader: () => trpc.todos.listAllUserTodos.query(),
+    loader: async () => {
+        const response = await fetchWithAuth("/api/express/todos/all");
+        if (!response.ok) throw response;
+        const usersTodos: { userId: string; todos: TodoItem[] }[] = await response.json();
+        return usersTodos;
+    },
     component: TodoListAdmin,
     pendingComponent: () => <p>Loading todos...</p>,
     errorComponent: ({ error }) => {
-        if (!(error instanceof TRPCClientError) || error.data?.code !== "FORBIDDEN") {
+        if (!(error instanceof Response) || error.status !== 403) {
             throw error;
         }
         return <AccessDenied />;
@@ -35,7 +40,11 @@ function TodoListAdmin() {
         }
 
         setIsDeleting(true);
-        await trpc.todos.delete.mutate({ userId, todoId });
+        const response = await fetchWithAuth(
+            `/api/express/todos/${encodeURIComponent(userId)}/${todoId}`,
+            { method: "DELETE" }
+        );
+        if (!response.ok) throw response;
         await router.invalidate();
         setIsDeleting(false);
     }

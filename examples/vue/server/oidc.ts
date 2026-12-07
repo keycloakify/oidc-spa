@@ -1,5 +1,4 @@
-import type { Request } from "express";
-import { extractRequestAuthContext, oidcSpa, type RuntimeConfigs } from "oidc-spa/server";
+import { oidcSpa, extractRequestAuthContext, type RuntimeConfigs } from "oidc-spa/server";
 import { z } from "zod";
 
 // App level representation of a user for the API request handler.
@@ -16,7 +15,14 @@ const AccessTokenClaims = z.toZod<AccessTokenClaims>()(
     z.object({ sub: z.string(), roles: z.array(z.string()).optional() })
 );
 
-const { validateAndGetAccessTokenClaims } = oidcSpa
+async function accessTokenClaimsToUser(accessTokenClaims: AccessTokenClaims): Promise<User_server> {
+    return {
+        id: accessTokenClaims.sub,
+        isAdmin: accessTokenClaims.roles?.includes("admin") ?? false
+    };
+}
+
+export const { validateAndGetAccessTokenClaims } = oidcSpa
     .withAccessTokenClaimsSchema(AccessTokenClaims)
     .withRuntimeConfigs(async (): Promise<RuntimeConfigs<AccessTokenClaims>> => {
         switch (process.env.VITE_OIDC_PROVIDER) {
@@ -28,7 +34,7 @@ const { validateAndGetAccessTokenClaims } = oidcSpa
             case "Keycloak":
                 return {
                     mode: "real",
-                    issuerUri: process.env["VITE_KEYCLOAK_ISSUER_URI"]!,
+                    issuerUri: process.env.VITE_KEYCLOAK_ISSUER_URI!,
                     accessTokenValidation: {
                         method: "offline JWT validation",
                         expectedAudience: process.env["KEYCLOAK_EXPECTED_ACCESS_TOKEN_AUDIENCE"]!
@@ -37,7 +43,7 @@ const { validateAndGetAccessTokenClaims } = oidcSpa
             case "Keycloak2":
                 return {
                     mode: "real",
-                    issuerUri: process.env["VITE_KEYCLOAK2_ISSUER_URI"]!,
+                    issuerUri: process.env.VITE_KEYCLOAK2_ISSUER_URI!,
                     accessTokenValidation: {
                         method: "introspection endpoint",
                         clientId: process.env["KEYCLOAK2_API_CLIENT_ID"]!,
@@ -47,16 +53,16 @@ const { validateAndGetAccessTokenClaims } = oidcSpa
             case "Auth0":
                 return {
                     mode: "real",
-                    issuerUri: process.env["VITE_AUTH0_ISSUER_URI"]!,
+                    issuerUri: process.env.VITE_AUTH0_ISSUER_URI!,
                     accessTokenValidation: {
                         method: "offline JWT validation",
-                        expectedAudience: process.env["VITE_AUTH0_API_IDENTIFIER"]!
+                        expectedAudience: process.env.VITE_AUTH0_API_IDENTIFIER!
                     }
                 };
             case "EntraID":
                 return {
                     mode: "real",
-                    issuerUri: process.env["VITE_ENTRA_ISSUER_URI"]!,
+                    issuerUri: process.env.VITE_ENTRA_ISSUER_URI!,
                     accessTokenValidation: {
                         method: "offline JWT validation",
                         expectedAudience: process.env["ENTRA_API_CLIENT_ID"]!
@@ -68,27 +74,64 @@ const { validateAndGetAccessTokenClaims } = oidcSpa
     })
     .createUtils();
 
-export class HttpError extends Error {
-    constructor(readonly status: 400 | 401 | 403 | 404 | 500 | 503, message: string) {
-        super(message);
-    }
-}
-
-export async function getUser(req: Request): Promise<User_server> {
+export async function getUser_express(
+    req: import("express").Request,
+    res: import("express").Response
+): Promise<User_server> {
     const context = extractRequestAuthContext({ request: req, trustProxy: true });
 
-    if (context === undefined) throw new HttpError(401, "Authentication required.");
-    if (!context.isWellFormed) throw new HttpError(400, "Malformed authentication headers.");
+    const bail = (statusCode: number, message: string) => {
+        res.status(statusCode).json({ error: message });
+        return new Promise<never>(() => {});
+    };
+
+    if (context === undefined) {
+        return bail(401, "Authentication required.");
+    }
+    if (!context.isWellFormed) {
+        return bail(400, "Malformed authentication headers.");
+    }
 
     const result = await validateAndGetAccessTokenClaims(context.accessTokenAndMetadata);
 
     if (!result.isSuccess) {
         console.warn(result.debugErrorMessage);
-        throw new HttpError(result.recommendedHttpErrorStatusCode, "Could not authenticate request.");
+        return bail(result.recommendedHttpErrorStatusCode, "Could not authenticate request.");
     }
 
-    return {
-        id: result.accessTokenClaims.sub,
-        isAdmin: result.accessTokenClaims.roles?.includes("admin") ?? false
-    };
+    return accessTokenClaimsToUser(result.accessTokenClaims);
+}
+
+import { TRPCError } from "@trpc/server";
+
+export async function getUser_trpc(req: Request): Promise<User_server> {
+    const context = extractRequestAuthContext({ request: req, trustProxy: true });
+
+    if (context === undefined) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Authentication required." });
+    }
+    if (!context.isWellFormed) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Malformed authentication headers." });
+    }
+
+    const result = await validateAndGetAccessTokenClaims(context.accessTokenAndMetadata);
+
+    if (!result.isSuccess) {
+        console.warn(result.debugErrorMessage);
+        throw new TRPCError({
+            code: (() => {
+                switch (result.recommendedHttpErrorStatusCode) {
+                    case 401:
+                        return "UNAUTHORIZED";
+                    case 500:
+                        return "INTERNAL_SERVER_ERROR";
+                    case 503:
+                        return "SERVICE_UNAVAILABLE";
+                }
+            })(),
+            message: "Could not authenticate request."
+        });
+    }
+
+    return accessTokenClaimsToUser(result.accessTokenClaims);
 }

@@ -3,8 +3,7 @@ import { fetchWithAuth } from "~/oidc";
 import type { TodoItem } from "../../server/data/todos";
 
 async function getTodos(): Promise<TodoItem[]> {
-    const response = await fetchWithAuth("/api/todos");
-
+    const response = await fetchWithAuth("/api/express/todos");
     return response.json();
 }
 
@@ -27,7 +26,7 @@ export default function TodoListApiPage() {
         event.preventDefault();
         if (isSubmitting || newTodo.trim() === "") return;
         setIsSubmitting(true);
-        await fetchWithAuth("/api/todos", {
+        await fetchWithAuth("/api/express/todos", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name: newTodo })

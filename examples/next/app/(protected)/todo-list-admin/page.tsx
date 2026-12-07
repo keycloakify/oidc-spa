@@ -2,13 +2,20 @@
 
 import { useEffect, useState } from "react";
 import { useOidc } from "@/lib/oidc";
-import { trpc } from "@/lib/trpc";
+import { fetchWithAuth } from "@/lib/oidc";
+import type { TodoItem } from "@/lib/server/data/todos";
 
-type UsersTodos = Awaited<ReturnType<typeof trpc.todos.listAllUserTodos.query>>;
+type UsersTodos = { userId: string; todos: TodoItem[] }[];
+
+async function getAllTodos(): Promise<UsersTodos> {
+    const response = await fetchWithAuth("/api/todos/all");
+    if (!response.ok) throw response;
+    return response.json();
+}
 
 export default function TodoListAdminPage() {
     const { user } = useOidc({ assert: "user logged in" });
-    // This check is for the UI. The server procedures enforce authorization independently.
+    // This check is for the UI. The server handlers enforce authorization independently.
     return user.canSeeAdminNavigation ? <AllUserTodos /> : <AccessDenied />;
 }
 
@@ -27,7 +34,7 @@ function AllUserTodos() {
 
     useEffect(() => {
         let active = true;
-        trpc.todos.listAllUserTodos.query().then(users => {
+        getAllTodos().then(users => {
             if (active) setUsersTodos(users);
         });
         return () => {
@@ -38,8 +45,11 @@ function AllUserTodos() {
     async function handleDelete(userId: string, todoId: number) {
         if (isDeleting) return;
         setIsDeleting(true);
-        await trpc.todos.delete.mutate({ userId, todoId });
-        setUsersTodos(await trpc.todos.listAllUserTodos.query());
+        const response = await fetchWithAuth(`/api/todos/${encodeURIComponent(userId)}/${todoId}`, {
+            method: "DELETE"
+        });
+        if (!response.ok) throw response;
+        setUsersTodos(await getAllTodos());
         setIsDeleting(false);
     }
 

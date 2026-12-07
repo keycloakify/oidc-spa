@@ -61,9 +61,11 @@ enabled and requires you to explicitly set `ssr: false`.
 
 Nuxt's Nitro server hosts the API:
 
+-   Server utilities are imported explicitly from `nuxt/server`. Routes use `defineHandler`,
+    with a standard Web `Request` at `event.req` and response headers at `event.res.headers`.
 -   `server/api/todos.get.ts` and `todos.post.ts` implement REST handlers. The page uses
     `useFetch()` with an authenticated `$fetch` instance, and `$fetch` for mutations.
--   `server/api/admin/todos.get.ts` and `todos.delete.ts` list all users' todos and
+-   `server/api/todos/all.get.ts` and `server/api/todos/[userId]/[todoId].delete.ts` list all users' todos and
     delete items. Both handlers require the admin role.
 -   `server/oidc.ts` validates requests through `oidc-spa/server`, including DPoP-bound
     tokens. Personal todos are scoped by the validated subject, and admin operations

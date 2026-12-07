@@ -19,7 +19,7 @@ const { isOidcReady, isUserLoggedIn, user } = useOidc();
                     Admin
                 </RouterLink>
             </nav>
-            <div class="actions" >
+            <div class="actions">
                 <template v-if="!isOidcReady" />
                 <AuthButtonsLoggedIn v-else-if="isUserLoggedIn" />
                 <AuthButtonsNotLoggedIn v-else />

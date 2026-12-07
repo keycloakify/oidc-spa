@@ -79,3 +79,7 @@ Inspect `.vercel/output/static/index.html`, `inactivity-logout/index.html`, and 
 `vite preview` previews Nitro's server; it does not apply Vercel's CDN rules. Use a Vercel preview
 deployment to verify the platform routing. Authentication and API configuration follow the
 [reference README](https://github.com/keycloakify/oidc-spa/blob/main/examples/tanstack-start/README.md); remember to use this example's callback URI.
+
+Admin listing and deletion use the native REST routes at `/api/todos/all` and
+`DELETE /api/todos/:userId/:todoId`. Both require the admin role on the server;
+the admin page calls them through `fetchWithAuth()`.

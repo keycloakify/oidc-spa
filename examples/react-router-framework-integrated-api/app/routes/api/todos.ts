@@ -1,16 +1,16 @@
 import type { Route } from "./+types/todos";
 import { z } from "zod";
-import { getUser } from "~/.server/oidc";
+import { getUser_request } from "~/.server/oidc";
 import { getTodosStore, type TodoItem } from "~/.server/data/todos";
 
 export async function loader({ request }: Route.LoaderArgs) {
-    const user = await getUser(request);
+    const user = await getUser_request(request);
     const todos = await getTodosStore().readTodos({ userId: user.id });
     return Response.json(todos, { headers: { "Cache-Control": "no-store" } });
 }
 
 export async function action({ request }: Route.ActionArgs) {
-    const user = await getUser(request);
+    const user = await getUser_request(request);
     if (request.method !== "POST") {
         return Response.json(
             { error: "Method not allowed." },

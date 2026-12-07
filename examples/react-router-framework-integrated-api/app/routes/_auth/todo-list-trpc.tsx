@@ -1,37 +1,28 @@
-import { useState, type SubmitEvent } from "react";
-import { useRevalidator } from "react-router";
 import type { Route } from "./+types/todo-list-trpc";
-import { trpc } from "~/trpc";
+import { useEffect, useRef } from "react";
+import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
+import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import { getOidc } from "~/oidc";
 
 export function clientLoader() {
     return trpc.todos.list.query();
 }
 
-export default function TodoList({ loaderData: todos }: Route.ComponentProps) {
-    const revalidator = useRevalidator();
-    const [newTodo, setNewTodo] = useState("");
-    const [isSubmitting, setIsSubmitting] = useState(false);
-    const [error, setError] = useState<string>();
+export async function clientAction({ request }: Route.ClientActionArgs) {
+    const formData = await request.formData();
+    await trpc.todos.add.mutate(String(formData.get("todo") ?? ""));
+    return { success: true };
+}
 
-    async function handleSubmit(event: SubmitEvent<HTMLFormElement>) {
-        event.preventDefault();
+export default function TodoListTrpc() {
+    const todos = useLoaderData<typeof clientLoader>();
+    const actionData = useActionData<typeof clientAction>();
+    const formRef = useRef<HTMLFormElement>(null);
+    const isSubmitting = useNavigation().state !== "idle";
 
-        if (isSubmitting || newTodo.trim() === "") {
-            return;
-        }
-
-        setIsSubmitting(true);
-        setError(undefined);
-        try {
-            await trpc.todos.add.mutate(newTodo);
-            setNewTodo("");
-            await revalidator.revalidate();
-        } catch (error) {
-            setError(error instanceof Error ? error.message : "Could not add todo.");
-        } finally {
-            setIsSubmitting(false);
-        }
-    }
+    useEffect(() => {
+        if (actionData?.success) formRef.current?.reset();
+    }, [actionData]);
 
     return (
         <>
@@ -46,22 +37,36 @@ export default function TodoList({ loaderData: todos }: Route.ComponentProps) {
                     ))}
                 </ul>
             )}
-            {error && <p role="alert">{error}</p>}
-            <form onSubmit={handleSubmit} className="todo-form">
+            <Form method="post" className="todo-form" ref={formRef}>
                 <label htmlFor="new-todo">New todo</label>
                 <input
                     id="new-todo"
                     name="todo"
                     placeholder="What needs to be done?"
-                    value={newTodo}
-                    onChange={event => setNewTodo(event.target.value)}
                     disabled={isSubmitting}
                     required
                 />
-                <button type="submit" disabled={isSubmitting || newTodo.trim() === ""}>
+                <button type="submit" disabled={isSubmitting}>
                     {isSubmitting ? "Adding..." : "Add todo"}
                 </button>
-            </form>
+            </Form>
         </>
     );
 }
+
+const trpc = createTRPCClient<import("../api/trpc.$").Router>({
+    links: [
+        httpBatchLink({
+            url: "/api/trpc",
+            headers: async () => {
+                const oidc = await getOidc();
+
+                return {
+                    Authorization: oidc.isUserLoggedIn
+                        ? `Bearer ${await oidc.getAccessToken()}`
+                        : undefined
+                };
+            }
+        })
+    ]
+});

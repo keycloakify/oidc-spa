@@ -1,9 +1,5 @@
-import {
-    oidcSpa,
-    extractRequestAuthContext,
-    type RuntimeConfigs,
-    type AnyRequest
-} from "oidc-spa/server";
+import { createError, useRuntimeConfig } from "nuxt/server";
+import { oidcSpa, extractRequestAuthContext, type RuntimeConfigs } from "oidc-spa/server";
 import { z } from "zod";
 
 // App-specific user model exposed to the backend request handler.
@@ -23,7 +19,7 @@ const AccessTokenClaims = z.toZod<AccessTokenClaims>()(
     z.object({ sub: z.string(), roles: z.array(z.string()).optional() })
 );
 
-const { validateAndGetAccessTokenClaims } = oidcSpa
+export const { validateAndGetAccessTokenClaims } = oidcSpa
     .withAccessTokenClaimsSchema(AccessTokenClaims)
     .withRuntimeConfigs(async (): Promise<RuntimeConfigs<AccessTokenClaims>> => {
         const config = useRuntimeConfig();
@@ -79,30 +75,25 @@ const { validateAndGetAccessTokenClaims } = oidcSpa
     })
     .createUtils();
 
-export async function getUser(req: AnyRequest): Promise<User_server> {
-    const requestAuthContext = extractRequestAuthContext({ request: req, trustProxy: true });
+async function accessTokenClaimsToUser(accessTokenClaims: AccessTokenClaims): Promise<User_server> {
+    return { id: accessTokenClaims.sub, isAdmin: accessTokenClaims.roles?.includes("admin") ?? false };
+}
 
-    if (!requestAuthContext) {
-        throw createError({ statusCode: 401, statusMessage: "Could not authenticate request." });
+export async function getUser(req: Request): Promise<User_server> {
+    const context = extractRequestAuthContext({ request: req, trustProxy: true });
+    if (context === undefined) {
+        throw createError({ status: 401, statusText: "Authentication required." });
     }
-    if (!requestAuthContext.isWellFormed) {
-        throw createError({ statusCode: 400, statusMessage: "Could not authenticate request." });
+    if (!context.isWellFormed) {
+        throw createError({ status: 400, statusText: "Malformed authentication headers." });
     }
-
-    const result = await validateAndGetAccessTokenClaims(requestAuthContext.accessTokenAndMetadata);
-
+    const result = await validateAndGetAccessTokenClaims(context.accessTokenAndMetadata);
     if (!result.isSuccess) {
         console.warn(result.debugErrorMessage);
         throw createError({
-            statusCode: result.recommendedHttpErrorStatusCode,
-            statusMessage: "Could not authenticate request."
+            status: result.recommendedHttpErrorStatusCode,
+            statusText: "Could not authenticate request."
         });
     }
-
-    const user: User_server = {
-        id: result.accessTokenClaims.sub,
-        isAdmin: result.accessTokenClaims.roles?.includes("admin") ?? false
-    };
-
-    return user;
+    return accessTokenClaimsToUser(result.accessTokenClaims);
 }

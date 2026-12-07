@@ -1,5 +1,7 @@
-import { createRequestListener } from "@remix-run/node-fetch-server";
+import { config } from "dotenv";
 import { fetch } from "../build/server/index.js";
 
-// Vercel preserves the original resource, .data and route-discovery request URLs.
-export default createRequestListener(request => fetch(request), { trustProxy: true });
+// Load the committed demo defaults, preserving values configured in Vercel.
+config({ path: new URL("../.env", import.meta.url), override: false, quiet: true });
+
+export default { fetch };

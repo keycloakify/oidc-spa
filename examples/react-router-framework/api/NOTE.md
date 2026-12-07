@@ -1,21 +1,23 @@
-Vercel automatically turns supported source files in the project's `api/` directory
-into functions. Keep only function entry points here; the shared backend code lives
-in `../server/`.
+Vercel turns supported source files in the project's `api/` directory into functions.
+Keep only function entry points here; the shared backend code lives in `../server/`.
 
-`index-vercel.ts` forwards incoming requests to the shared Express app. Vercel
-manages the HTTP server, so this entry does not call `app.listen()`.
+`index-vercel.ts` exports an object with a standard `fetch(request): Promise<Response>`
+method. It calls `../server/handlers/index.ts` with `doServeClient: false`, sharing
+the Express and tRPC handlers with local development and self hosting. Vercel manages
+incoming requests; this module does not call `listen()` or import `../server/index.ts`.
 
-The deployment is configured in [`../vercel.json`](../vercel.json): it sets the
-build command and static output directory, routes `/api/*` requests to this
-function, and defines the SPA fallback and cache headers.
+[`../vercel.json`](../vercel.json) configures the typecheck and frontend build,
+publishes `build/client` as static files, and rewrites `/api/*` to this function.
+Other page paths fall back to `index.html`; missing assets remain 404s.
 
-The function explicitly loads the committed `../.env` as demo defaults. Vercel
-does not load it automatically at runtime, so `vercel.json` includes it in the
-function package. Variables configured in Vercel take precedence over the file.
+The function loads the committed `../.env` as demo defaults. `includeFiles` packages
+it with the function, outside the static frontend. Variables configured in Vercel
+take precedence over the file. Configure `KV_REST_API_URL` and `KV_REST_API_TOKEN`
+for persistent todos: the deployed function cannot use local filesystem storage.
 
-Vercel compiles this function separately from our standalone server bundle. The
-compiled code runs as native Node.js ESM, which requires explicit extensions in
-relative imports and explicit filenames for directory imports. That is why the
-server source uses paths such as `./app.js` and `./data/todos/index.js`. TypeScript
-resolves these to the corresponding `.ts` files during compilation; Node loads the
-emitted `.js` files at runtime.
+Vercel compiles this function separately from the standalone server bundle. Relative
+server imports therefore use explicit filenames and `.js` extensions, such as
+`../server/handlers/index.js`. TypeScript resolves them to the `.ts` source files.
+
+See Vercel's [Fetch handler documentation](https://vercel.com/docs/functions/runtimes/node-js)
+and [configuration reference](https://vercel.com/docs/project-configuration/vercel-json).

@@ -71,6 +71,14 @@ export default function HomePage() {
                         </p>
                     </li>
                     <li>
+                        <h3>Assemble the server and choose an entry point</h3>
+                        <p>
+                            <code>server/handlers/index.ts</code> dispatches standard Web requests to the
+                            Express and tRPC Fetch handlers. <code>server/index.ts</code> starts them
+                            with srvx, and <code>srvx/static</code> serves the built frontend.
+                            <code>api/index-vercel.ts</code> exports the same APIs as a Fetch handler for
+                            Vercel, which serves the static frontend separately.
+                        </p>
                         <p>
                             <code>server/</code> hosts the independent Express backend. Every REST
                             handler and tRPC procedure validates the access token; admin operations also

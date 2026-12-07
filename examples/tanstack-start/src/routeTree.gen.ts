@@ -18,6 +18,8 @@ import { Route as AuthenticatedTodoListApiRouteImport } from './routes/_authenti
 import { Route as AuthenticatedTodoListRscRouteImport } from './routes/_authenticated/todo-list-rsc'
 import { Route as AuthenticatedTodoListServerFunctionRouteImport } from './routes/_authenticated/todo-list-server-function'
 import { Route as ApiTodosRouteImport } from './routes/api/todos'
+import { Route as ApiTodosAllRouteImport } from './routes/api/todos.all'
+import { Route as ApiTodosUserIdTodoIdRouteImport } from './routes/api/todos.$userId.$todoId'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -67,6 +69,16 @@ const ApiTodosRoute = ApiTodosRouteImport.update({
   path: '/api/todos',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiTodosAllRoute = ApiTodosAllRouteImport.update({
+  id: '/all',
+  path: '/all',
+  getParentRoute: () => ApiTodosRoute,
+} as any)
+const ApiTodosUserIdTodoIdRoute = ApiTodosUserIdTodoIdRouteImport.update({
+  id: '/$userId/$todoId',
+  path: '/$userId/$todoId',
+  getParentRoute: () => ApiTodosRoute,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -76,7 +88,9 @@ export interface FileRoutesByFullPath {
   '/todo-list-api': typeof AuthenticatedTodoListApiRoute
   '/todo-list-rsc': typeof AuthenticatedTodoListRscRoute
   '/todo-list-server-function': typeof AuthenticatedTodoListServerFunctionRoute
-  '/api/todos': typeof ApiTodosRoute
+  '/api/todos': typeof ApiTodosRouteWithChildren
+  '/api/todos/all': typeof ApiTodosAllRoute
+  '/api/todos/$userId/$todoId': typeof ApiTodosUserIdTodoIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -86,7 +100,9 @@ export interface FileRoutesByTo {
   '/todo-list-api': typeof AuthenticatedTodoListApiRoute
   '/todo-list-rsc': typeof AuthenticatedTodoListRscRoute
   '/todo-list-server-function': typeof AuthenticatedTodoListServerFunctionRoute
-  '/api/todos': typeof ApiTodosRoute
+  '/api/todos': typeof ApiTodosRouteWithChildren
+  '/api/todos/all': typeof ApiTodosAllRoute
+  '/api/todos/$userId/$todoId': typeof ApiTodosUserIdTodoIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -98,7 +114,9 @@ export interface FileRoutesById {
   '/_authenticated/todo-list-api': typeof AuthenticatedTodoListApiRoute
   '/_authenticated/todo-list-rsc': typeof AuthenticatedTodoListRscRoute
   '/_authenticated/todo-list-server-function': typeof AuthenticatedTodoListServerFunctionRoute
-  '/api/todos': typeof ApiTodosRoute
+  '/api/todos': typeof ApiTodosRouteWithChildren
+  '/api/todos/all': typeof ApiTodosAllRoute
+  '/api/todos/$userId/$todoId': typeof ApiTodosUserIdTodoIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -111,6 +129,8 @@ export interface FileRouteTypes {
     | '/todo-list-rsc'
     | '/todo-list-server-function'
     | '/api/todos'
+    | '/api/todos/all'
+    | '/api/todos/$userId/$todoId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -121,6 +141,8 @@ export interface FileRouteTypes {
     | '/todo-list-rsc'
     | '/todo-list-server-function'
     | '/api/todos'
+    | '/api/todos/all'
+    | '/api/todos/$userId/$todoId'
   id:
     | '__root__'
     | '/'
@@ -132,13 +154,15 @@ export interface FileRouteTypes {
     | '/_authenticated/todo-list-rsc'
     | '/_authenticated/todo-list-server-function'
     | '/api/todos'
+    | '/api/todos/all'
+    | '/api/todos/$userId/$todoId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthenticatedRouteRoute: typeof AuthenticatedRouteRouteWithChildren
   InactivityLogoutRoute: typeof InactivityLogoutRoute
-  ApiTodosRoute: typeof ApiTodosRoute
+  ApiTodosRoute: typeof ApiTodosRouteWithChildren
 }
 
 declare module '@tanstack/react-router' {
@@ -206,6 +230,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiTodosRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/todos/all': {
+      id: '/api/todos/all'
+      path: '/all'
+      fullPath: '/api/todos/all'
+      preLoaderRoute: typeof ApiTodosAllRouteImport
+      parentRoute: typeof ApiTodosRoute
+    }
+    '/api/todos/$userId/$todoId': {
+      id: '/api/todos/$userId/$todoId'
+      path: '/$userId/$todoId'
+      fullPath: '/api/todos/$userId/$todoId'
+      preLoaderRoute: typeof ApiTodosUserIdTodoIdRouteImport
+      parentRoute: typeof ApiTodosRoute
+    }
   }
 }
 
@@ -229,11 +267,25 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
 const AuthenticatedRouteRouteWithChildren =
   AuthenticatedRouteRoute._addFileChildren(AuthenticatedRouteRouteChildren)
 
+interface ApiTodosRouteChildren {
+  ApiTodosAllRoute: typeof ApiTodosAllRoute
+  ApiTodosUserIdTodoIdRoute: typeof ApiTodosUserIdTodoIdRoute
+}
+
+const ApiTodosRouteChildren: ApiTodosRouteChildren = {
+  ApiTodosAllRoute: ApiTodosAllRoute,
+  ApiTodosUserIdTodoIdRoute: ApiTodosUserIdTodoIdRoute,
+}
+
+const ApiTodosRouteWithChildren = ApiTodosRoute._addFileChildren(
+  ApiTodosRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthenticatedRouteRoute: AuthenticatedRouteRouteWithChildren,
   InactivityLogoutRoute: InactivityLogoutRoute,
-  ApiTodosRoute: ApiTodosRoute,
+  ApiTodosRoute: ApiTodosRouteWithChildren,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

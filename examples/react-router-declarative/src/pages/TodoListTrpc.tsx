@@ -1,5 +1,6 @@
 import { useEffect, useState, type SubmitEvent } from "react";
-import { trpc } from "~/trpc";
+import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import { getOidc } from "~/oidc";
 import type { TodoItem } from "../../server/data/todos";
 
 export default function TodoListTrpcPage() {
@@ -64,3 +65,20 @@ export default function TodoListTrpcPage() {
         </>
     );
 }
+
+const trpc = createTRPCClient<import("../../server/handlers/todos-trpc.js").Router>({
+    links: [
+        httpBatchLink({
+            url: "/api/trpc" satisfies typeof import("../../server/handlers/todos-trpc.js")["default"]["BASE_PATH"],
+            headers: async () => {
+                const oidc = await getOidc();
+
+                return {
+                    Authorization: oidc.isUserLoggedIn
+                        ? `Bearer ${await oidc.getAccessToken()}`
+                        : undefined
+                };
+            }
+        })
+    ]
+});

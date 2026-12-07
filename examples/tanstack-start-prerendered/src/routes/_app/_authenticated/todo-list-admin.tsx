@@ -1,47 +1,19 @@
 import { useState } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { createServerFn } from "@tanstack/react-start";
-import { z } from "zod";
-import { oidcFnMiddleware } from "#/oidc";
-import { getTodosStore } from "#/data/todos";
-
-const getAllTodos = createServerFn({ method: "GET" })
-    .middleware([
-        oidcFnMiddleware({
-            require: "authed request",
-            hasAuthorization: ({ user }) => user.isAdmin
-        })
-    ])
-    .handler(async () => getTodosStore().readAllTodos());
-
-const deleteTodo = createServerFn({ method: "POST" })
-    .validator(z.object({ userId: z.string().min(1), todoId: z.number().int() }))
-    .middleware([
-        oidcFnMiddleware({
-            require: "authed request",
-            hasAuthorization: ({ user }) => user.isAdmin
-        })
-    ])
-    .handler(async ({ data }) => {
-        const todosStore = getTodosStore();
-        const userTodos = (await todosStore.readAllTodos()).find(({ userId }) => userId === data.userId);
-
-        if (userTodos === undefined) {
-            throw new Error("User not found.");
-        }
-
-        await todosStore.updateTodos({
-            userId: data.userId,
-            todos: userTodos.todos.filter(todo => todo.id !== data.todoId)
-        });
-    });
+import { fetchWithAuth } from "#/oidc";
+import type { TodoItem } from "#/data/todos";
 
 export const Route = createFileRoute("/_app/_authenticated/todo-list-admin")({
-    loader: () => getAllTodos(),
+    loader: async () => {
+        const response = await fetchWithAuth("/api/todos/all");
+        if (!response.ok) throw response;
+        const usersTodos: { userId: string; todos: TodoItem[] }[] = await response.json();
+        return usersTodos;
+    },
     component: TodoListAdmin,
     pendingComponent: () => <p>Loading todos...</p>,
     errorComponent: ({ error }) => {
-        if (!(error instanceof Error) || !error.message.includes('error="insufficient_scope"')) {
+        if (!(error instanceof Response) || error.status !== 403) {
             throw error;
         }
         return <AccessDenied />;
@@ -68,7 +40,10 @@ function TodoListAdmin() {
         }
 
         setIsDeleting(true);
-        await deleteTodo({ data: { userId, todoId } });
+        const response = await fetchWithAuth(`/api/todos/${encodeURIComponent(userId)}/${todoId}`, {
+            method: "DELETE"
+        });
+        if (!response.ok) throw response;
         await router.invalidate();
         setIsDeleting(false);
     }

@@ -1,11 +1,12 @@
 import { useState, type SubmitEvent } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
 import { fetchWithAuth } from "~/oidc";
-import type { TodoItem } from "../../../server/data/todos";
+import type { TodoItem } from "../../../server/data/todos/index.js";
 
 export const Route = createFileRoute("/_authenticated/todo-list-api")({
     loader: async () => {
-        const response = await fetchWithAuth("/api/todos");
+        const response = await fetchWithAuth("/api/express/todos");
+        if (!response.ok) throw response;
 
         const todos: TodoItem[] = await response.json();
         return todos;
@@ -29,11 +30,12 @@ function TodoList() {
 
         setIsSubmitting(true);
 
-        await fetchWithAuth("/api/todos", {
+        const response = await fetchWithAuth("/api/express/todos", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ name: newTodo })
         });
+        if (!response.ok) throw response;
 
         setNewTodo("");
         await router.invalidate();

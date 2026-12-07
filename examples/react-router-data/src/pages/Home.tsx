@@ -8,8 +8,8 @@ export default function Home() {
             <h1>oidc-spa + React Router · Data mode</h1>
             <p>
                 A minimal todo app showing OpenID Connect across the stack. React Router data mode and
-                Vite run the SPA; Express hosts a REST API and tRPC. Both APIs authenticate access tokens
-                and use the same todo store.
+                Vite run the SPA; A Node HTTP server hosts an Express REST API and tRPC. Both APIs
+                authenticate access tokens and use the same todo store.
             </p>
             <div className="example-links">
                 <Link to="/todo-list-trpc">
@@ -98,16 +98,42 @@ export default function Home() {
                         </pre>
                     </li>
                     <li>
+                        <h3>Assemble the server and choose an entry point</h3>
+                        <p>
+                            <a href={`${sourceUrl}/server/handlers/index.ts`}>
+                                <code>server/handlers/index.ts</code>
+                            </a>{" "}
+                            dispatches standard Web <code>Request</code> objects to the Express and tRPC
+                            handlers by their path prefixes. Each handler returns a <code>Response</code>
+                            .
+                        </p>
+                        <p>
+                            <a href={`${sourceUrl}/server/index.ts`}>
+                                <code>server/index.ts</code>
+                            </a>{" "}
+                            starts the server with <code>srvx</code> for development or self hosting.
+                            With <code>--api-only</code>, it listens on port 3001 while Vite serves the
+                            frontend on port 3000. Without that flag, it also serves the built SPA on
+                            port 3000.{" "}
+                            <a href={`${sourceUrl}/api/index-vercel.ts`}>
+                                <code>api/index-vercel.ts</code>
+                            </a>{" "}
+                            exports a <code>fetch</code> handler for Vercel, without calling{" "}
+                            <code>listen()</code>.
+                        </p>
+                    </li>
+                    <li>
                         <h3>Authenticate both API implementations</h3>
                         <p>
                             The tRPC client attaches an access token to requests to{" "}
-                            <code>/api/trpc</code>. Its procedures call <code>getUser(req)</code> in the
-                            handler. The Express implementation uses <code>/api/todos</code> and the same
-                            auth helper. The client uses <code>fetchWithAuth()</code> from{" "}
-                            <code>src/oidc.ts</code> to attach its access token:
+                            <code>/api/trpc</code>. Its procedures call <code>getUser_trpc(req)</code> in
+                            the handler. The Express implementation uses <code>/api/express/todos</code>{" "}
+                            and calls getUser_express(req, res) from server/oidc.ts. The client uses{" "}
+                            <code>fetchWithAuth()</code> from <code>src/oidc.ts</code> to attach its
+                            access token:
                         </p>
                         <pre>
-                            <code>{`const response = await fetchWithAuth("/api/todos");`}</code>
+                            <code>{`const response = await fetchWithAuth("/api/express/todos");`}</code>
                         </pre>
                         <p>
                             Page loaders fetch todos, and React Router forms submit to client-side
@@ -116,8 +142,8 @@ export default function Home() {
                             and tRPC procedures execute on the server.
                         </p>
                         <p>
-                            Every backend operation validates authentication. Admin procedures also check{" "}
-                            <code>user.isAdmin</code>, while personal todos are scoped to{" "}
+                            Every backend operation validates authentication. REST admin handlers also
+                            check <code>user.isAdmin</code>, while personal todos are scoped to{" "}
                             <code>user.id</code>. Hiding the Admin link is only a UI convenience. DPoP is
                             handled transparently by oidc-spa's early initialization.
                         </p>

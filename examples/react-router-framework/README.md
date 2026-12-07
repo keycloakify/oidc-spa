@@ -61,7 +61,7 @@ live in `_auth/`, wrapped by its pathless layout. That layout's `clientMiddlewar
 the Express handlers and tRPC procedures validate access tokens and enforce roles independently.
 
 `app/oidc.ts` defines the client user and provider settings using `oidc-spa/react`.
-`app/trpc.ts` adds tokens to tRPC requests; `fetchWithAuth()` does the same for REST requests.
+`app/routes/_auth/todo-list-trpc.tsx` adds tokens to tRPC requests; `fetchWithAuth()` does the same for REST requests.
 The Vite plugin runs early initialization before application code and installs browser runtime
 protection and DPoP. Framework's default client entry is sufficient; no custom router fetch is needed.
 Public UI handles `isOidcReady` while authentication initializes. The root `HydrateFallback`
@@ -76,7 +76,36 @@ The backend shares one todo store between REST and tRPC. Local development uses 
 set `KV_REST_API_URL` and `KV_REST_API_TOKEN` to use Upstash Redis. Use Redis on Vercel for
 persistent data. The backend implementation is the same as in the Data-mode example.
 
-## Build and host
+## Server organization
+
+Each handler exposes `fetch(request)`, returning a standard Web `Response`:
+
+-   `server/handlers/todos-express.ts` handles `/api/express/*` with Express, using
+    `toFetchHandler` from `srvx/node` to expose a Fetch handler.
+-   `server/handlers/todos-trpc.ts` handles `/api/trpc/*` with tRPC's Fetch adapter.
+-   `server/handlers/serve-client.ts` uses `staticMiddleware` from `srvx/static` to
+    serve `build/client`, with the cache policy and SPA fallback for self hosting.
+
+`server/handlers/index.ts` dispatches requests to the matching API handler.
+When `doServeClient` is enabled, unmatched requests go to `serve-client`; otherwise
+they return 404.
+
+`server/index.ts` loads `.env` and starts the shared Fetch handler with `serve`
+from `srvx`. With `--api-only` it listens on port 3001 and leaves frontend serving to Vite.
+Otherwise it serves the API and built frontend on port 3000.
+
+`api/index-vercel.ts` exports a `{ fetch }` object using the same API handlers with
+`doServeClient: false`. Vercel manages incoming requests and serves the frontend
+from its static CDN. This entry point does not start the standalone Node server.
+
+`server/data/todos` stores todos in local JSON files, or in Upstash Redis when
+`KV_REST_API_URL` and `KV_REST_API_TOKEN` are configured. The REST page types responses
+as `TodoItem[]`; tRPC infers types from its server router.
+
+There is no SSR or TanStack Start server runtime. If you already have a backend,
+keep the SPA and replace the example API calls with requests to that backend.
+
+## Build and run
 
 ```sh
 npm run typecheck
@@ -84,28 +113,61 @@ npm run build
 npm start
 ```
 
-`build:client` produces `build/client`, containing the frontend shell and assets.
-`build:server` bundles the independent Express server into `dist/server/index.mjs`.
-`npm start` runs Express on port 3000 and serves both the API and static frontend; `PORT`
-overrides that port. `API_PORT` overrides the development API port (update the Vite proxy too).
-The production Node deployment needs its npm dependencies and environment variables.
+`build:client` builds the SPA into `build/client`. `build:server` bundles
+`server/index.ts` into `dist/server/index.mjs`. The server build leaves npm
+dependencies external, so self hosting also needs the production dependencies
+from `package.json` and the configured environment variables.
 
-You can instead serve `build/client` from any static host/CDN and proxy `/api/*` to the backend.
-Serve existing files first, route API requests to Express, and use `index.html` for frontend
-paths without a file. Hashed `/assets/*` files have an immutable one-year browser cache;
-HTML uses `no-cache`, API responses use `no-store`, and missing assets return 404.
-The `/api` and `/assets` namespaces are this example's choices: update the server and host rules
-if you change them. Forward API requests internally, preserving their path, method, body,
-host and protocol for token/DPoP validation.
+The standalone server's routing and browser cache policy are:
 
-## Vercel
+| Request                                     | Response                                     | Cache-Control                         |
+| ------------------------------------------- | -------------------------------------------- | ------------------------------------- |
+| `GET/POST /api/express/todos`               | Personal todo list and creation              | `no-store`                            |
+| `GET /api/express/todos/all`                | All users' todos, admin only                 | `no-store`                            |
+| `DELETE /api/express/todos/:userId/:todoId` | Delete a todo, admin only                    | `no-store`                            |
+| `/api/trpc/*`                               | tRPC `todos.list` and `todos.add` procedures | `no-store`                            |
+| `/assets/*`, GET/HEAD                       | File from `build/client/assets`              | `public, max-age=31536000, immutable` |
+| Other existing static files, GET/HEAD       | File from `build/client`                     | `no-cache`                            |
+| Unmatched page paths, GET/HEAD              | `build/client/index.html`                    | `no-cache`                            |
 
-Select this example's directory as the project root and use the included `vercel.json`.
-Vercel publishes `build/client`; `api/index-vercel.ts` adapts the shared Express app to a Node
-function, and the rewrites send `/api/*` to it. The remaining frontend paths use `index.html`.
-The function loads the packaged demo `.env`; Vercel variables take precedence.
-Set the deployed redirect URI and provider settings before building, and configure Redis for
-persistent todos. Public and backend provider settings must agree.
+Vite gives generated assets content hashes, so changed files get new URLs and can
+be cached for a year. `no-cache` allows storage but requires revalidation before reuse.
+Missing assets return 404 rather than the SPA HTML.
 
-Only the Vercel function entry lives in `api/`; shared backend code stays in `server/`.
-See [api/NOTE.md](api/NOTE.md) for the adapter details. No Framework runtime server is deployed.
+On a VM or in a container, run `npm start` as a persistent Node process and put a
+reverse proxy in front of port 3000. Alternatively, serve `build/client` through a
+web server/CDN and proxy `/api/*` to Node. Preserve the request method, body, original
+path, host, and protocol so token validation sees the browser-facing request URL.
+The Express bridge uses request headers to reconstruct the public origin for DPoP.
+Vercel supplies the [forwarded host and protocol headers](https://vercel.com/docs/headers/request-headers).
+The ports are set in `server/index.ts`; update the Vite proxy if you change the API-only port.
+
+## Deploy on Vercel
+
+1. Set the project root to this example's directory.
+2. The committed `.env` supplies demo provider defaults. Override variables in Vercel
+   before building when needed, and register the deployed origin and redirect URL
+   with your provider. Public settings are embedded at build time, so the frontend
+   and backend must use matching provider settings.
+3. Set `KV_REST_API_URL` and `KV_REST_API_TOKEN` for persistent todos. The deployed API
+   cannot use local filesystem storage.
+4. Deploy using `vercel.json`. Its build command typechecks the example and builds
+   the frontend; Vercel compiles the API function separately.
+
+`outputDirectory: "build/client"` publishes the static frontend. The source file
+`api/index-vercel.ts` becomes the API function, exporting a standard Fetch handler.
+Vercel does not run `npm start` or use `dist/server/index.mjs`.
+
+The first rewrite sends `/api/*` to `/api/index-vercel`, preserving the original
+request path for dispatching. The second serves `index.html` for page URLs,
+excluding API and asset paths. Existing static files take precedence over rewrites.
+The `headers` rules apply the cache policy above.
+
+The function explicitly loads `.env` as demo defaults; `includeFiles` packages that
+file with the function, outside the static output. Variables configured in Vercel
+take precedence. Relative server imports include `.js` extensions and explicit
+`/index.js` filenames for Node's ESM loader.
+
+See the [API deployment notes](api/NOTE.md), Vercel's
+[Vite deployment guide](https://vercel.com/docs/frameworks/frontend/vite), and
+[function reference](https://vercel.com/docs/functions/runtimes/node-js).

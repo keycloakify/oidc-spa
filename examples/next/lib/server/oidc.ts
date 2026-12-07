@@ -2,12 +2,9 @@ import "server-only";
 import { oidcSpa, extractRequestAuthContext, type RuntimeConfigs } from "oidc-spa/server";
 import { z } from "zod";
 
-// App-specific user model exposed to the backend request handler.
-// Shape it around what you need to identify and authorize the user.
-export type User_server = {
-    id: string;
-    isAdmin: boolean;
-};
+// App level representation of a user for the API request handler.
+// Shape it to be able to identify the user and it's authorizations.
+export type User_server = { id: string; isAdmin: boolean };
 
 // You define what you expect to be the shape of the access token claims.
 type AccessTokenClaims = {
@@ -19,17 +16,21 @@ const AccessTokenClaims = z.toZod<AccessTokenClaims>()(
     z.object({ sub: z.string(), roles: z.array(z.string()).optional() })
 );
 
-const { validateAndGetAccessTokenClaims } = oidcSpa
+async function accessTokenClaimsToUser(accessTokenClaims: AccessTokenClaims): Promise<User_server> {
+    return {
+        id: accessTokenClaims.sub,
+        isAdmin: accessTokenClaims.roles?.includes("admin") ?? false
+    };
+}
+
+export const { validateAndGetAccessTokenClaims } = oidcSpa
     .withAccessTokenClaimsSchema(AccessTokenClaims)
     .withRuntimeConfigs(async (): Promise<RuntimeConfigs<AccessTokenClaims>> => {
         switch (process.env.NEXT_PUBLIC_OIDC_PROVIDER) {
             case "mock":
                 return {
                     mode: "mock",
-                    accessTokenClaims_mock: {
-                        sub: "mock-user-id",
-                        roles: ["admin"]
-                    }
+                    accessTokenClaims_mock: { sub: "mock-user-id", roles: ["admin"] }
                 };
             case "Keycloak":
                 return {
@@ -40,7 +41,6 @@ const { validateAndGetAccessTokenClaims } = oidcSpa
                         expectedAudience: process.env["KEYCLOAK_EXPECTED_ACCESS_TOKEN_AUDIENCE"]!
                     }
                 };
-                break;
             case "Keycloak2":
                 return {
                     mode: "real",
@@ -70,39 +70,60 @@ const { validateAndGetAccessTokenClaims } = oidcSpa
                     }
                 };
             default:
-                throw new Error("Unknown provider");
+                throw new Error("Unknown OIDC_PROVIDER. Choose a provider in .env.");
         }
     })
     .createUtils();
 
-export class AuthError extends Error {
-    constructor(readonly status: 400 | 401 | 500 | 503) {
-        super("Could not authenticate request.");
-        this.name = "AuthError";
+export async function getUser_next(req: Request): Promise<User_server | Response> {
+    const context = extractRequestAuthContext({ request: req, trustProxy: true });
+    if (context === undefined) {
+        return Response.json({ error: "Authentication required." }, { status: 401 });
     }
+    if (!context.isWellFormed) {
+        return Response.json({ error: "Malformed authentication headers." }, { status: 400 });
+    }
+    const result = await validateAndGetAccessTokenClaims(context.accessTokenAndMetadata);
+    if (!result.isSuccess) {
+        console.warn(result.debugErrorMessage);
+        return Response.json(
+            { error: "Could not authenticate request." },
+            { status: result.recommendedHttpErrorStatusCode }
+        );
+    }
+    return accessTokenClaimsToUser(result.accessTokenClaims);
 }
 
-export async function getUser(req: Request): Promise<User_server> {
-    const requestAuthContext = extractRequestAuthContext({ request: req, trustProxy: true });
+import { TRPCError } from "@trpc/server";
 
-    if (!requestAuthContext) {
-        throw new AuthError(401);
+export async function getUser_trpc(req: Request): Promise<User_server> {
+    const context = extractRequestAuthContext({ request: req, trustProxy: true });
+
+    if (context === undefined) {
+        throw new TRPCError({ code: "UNAUTHORIZED", message: "Authentication required." });
     }
-    if (!requestAuthContext.isWellFormed) {
-        throw new AuthError(400);
+    if (!context.isWellFormed) {
+        throw new TRPCError({ code: "BAD_REQUEST", message: "Malformed authentication headers." });
     }
 
-    const result = await validateAndGetAccessTokenClaims(requestAuthContext.accessTokenAndMetadata);
+    const result = await validateAndGetAccessTokenClaims(context.accessTokenAndMetadata);
 
     if (!result.isSuccess) {
         console.warn(result.debugErrorMessage);
-        throw new AuthError(result.recommendedHttpErrorStatusCode);
+        throw new TRPCError({
+            code: (() => {
+                switch (result.recommendedHttpErrorStatusCode) {
+                    case 401:
+                        return "UNAUTHORIZED";
+                    case 500:
+                        return "INTERNAL_SERVER_ERROR";
+                    case 503:
+                        return "SERVICE_UNAVAILABLE";
+                }
+            })(),
+            message: "Could not authenticate request."
+        });
     }
 
-    const user: User_server = {
-        id: result.accessTokenClaims.sub,
-        isAdmin: result.accessTokenClaims.roles?.includes("admin") ?? false
-    };
-
-    return user;
+    return accessTokenClaimsToUser(result.accessTokenClaims);
 }

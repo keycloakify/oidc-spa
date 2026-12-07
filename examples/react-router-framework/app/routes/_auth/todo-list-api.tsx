@@ -5,14 +5,14 @@ import { fetchWithAuth } from "~/oidc";
 import type { TodoItem } from "../../../server/data/todos";
 
 export async function clientLoader(): Promise<TodoItem[]> {
-    const response = await fetchWithAuth("/api/todos");
+    const response = await fetchWithAuth("/api/express/todos");
     if (!response.ok) throw response;
     return response.json();
 }
 
 export async function clientAction({ request }: Route.ClientActionArgs) {
     const formData = await request.formData();
-    const response = await fetchWithAuth("/api/todos", {
+    const response = await fetchWithAuth("/api/express/todos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: formData.get("todo") })

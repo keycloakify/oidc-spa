@@ -1,15 +1,39 @@
+import { initTRPC } from "@trpc/server";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
-import { appRouter } from "@/lib/server/trpc";
+import { z } from "zod";
+import { getTodosStore, type TodoItem } from "@/lib/server/data/todos";
+import { getUser_trpc } from "@/lib/server/oidc";
 
-function handler(req: Request) {
-    return fetchRequestHandler({
-        // Next.js removes basePath from the request URL passed to route handlers.
+const t = initTRPC.context<{ req: Request }>().create();
+
+const router = t.router({
+    todos: t.router({
+        list: t.procedure.query(async ({ ctx: { req } }) => {
+            const user = await getUser_trpc(req);
+            return getTodosStore().readTodos({ userId: user.id });
+        }),
+        add: t.procedure.input(z.string().trim().min(1)).mutation(async ({ ctx: { req }, input }) => {
+            const user = await getUser_trpc(req);
+            const store = getTodosStore();
+            const userId = user.id;
+            const todos = await store.readTodos({ userId });
+            const todo: TodoItem = { id: Date.now(), name: input };
+            await store.updateTodos({ userId, todos: [...todos, todo] });
+        })
+    })
+});
+
+export type Router = typeof router;
+
+async function handler(request: Request): Promise<Response> {
+    const response = await fetchRequestHandler({
         endpoint: "/api/trpc",
-        req,
-        router: appRouter,
-        createContext: () => ({ req }),
-        responseMeta: () => ({ headers: { "Cache-Control": "private, no-store" } })
+        req: request,
+        router,
+        createContext: ({ req }) => ({ req })
     });
+    response.headers.set("Cache-Control", "no-store");
+    return response;
 }
 
 export { handler as GET, handler as POST };

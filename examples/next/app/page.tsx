@@ -109,26 +109,26 @@ export default function HomePage() {
                             <a href={`${sourceUrl}/app/(protected)/layout.tsx`}>
                                 protected route layout
                             </a>{" "}
-                            wraps <code>withLoginEnforced</code> in an{" "}
-                            <code>OidcInitializationGate</code> to require sign-in for the todo, admin,
-                            and account pages. The header gates its auth controls separately. Public
-                            content stays outside the gates. Backend requests are protected
+                            uses <code>withLoginEnforced</code> to require sign-in for the todo, admin,
+                            chat, and account pages. The header gates its auth controls separately.
+                            Public content stays outside the gates. Backend requests are protected
                             independently.
                         </p>
                         <p>
-                            <a href={`${sourceUrl}/lib/trpc.ts`}>
-                                <code>lib/trpc.ts</code>
+                            <a href={`${sourceUrl}/app/(protected)/todo-list-trpc/page.tsx`}>
+                                <code>todo-list-trpc/page.tsx</code>
                             </a>{" "}
                             obtains an access token with <code>getOidc()</code> and attaches it to tRPC
                             requests as an <code>Authorization: Bearer …</code> header. In{" "}
-                            <a href={`${sourceUrl}/lib/server/trpc.ts`}>
-                                <code>lib/server/trpc.ts</code>
+                            <a href={`${sourceUrl}/app/api/trpc/[trpc]/route.ts`}>
+                                <code>app/api/trpc/[trpc]/route.ts</code>
                             </a>
-                            , each handler calls <code>getUser(req)</code> to authenticate the request:
+                            , each handler calls <code>getUser_trpc(req)</code> to authenticate the
+                            request:
                         </p>
                         <pre>
                             <code>{`list: t.procedure.query(async ({ ctx: { req } }) => {
-  const user = await getUser(req);
+  const user = await getUser_trpc(req);
   return getTodosStore().readTodos({ userId: user.id });
 })`}</code>
                         </pre>
@@ -161,18 +161,20 @@ export default function HomePage() {
                                 <code>/api/todos</code> Route Handler
                             </a>{" "}
                             exports <code>GET</code> to list your todos and <code>POST</code> to add one.
-                            Both handlers authenticate through the same <code>getUser()</code> helper:
+                            Both handlers call <code>getUser_next(req)</code> and return its error
+                            response if authentication fails:
                         </p>
                         <pre>
-                            <code>{`const user = await getUser(req);
+                            <code>{`const user = await getUser_next(req);
+if (user instanceof Response) return user;
 const todos = await getTodosStore().readTodos({ userId: user.id });
 return Response.json(todos);`}</code>
                         </pre>
                         <p>
-                            The auth helper throws <code>AuthError</code> when authentication fails.
-                            Route Handlers turn it into an HTTP error response; the tRPC implementation
-                            translates it into a <code>TRPCError</code>. Both todo pages read and update
-                            the same data.
+                            The auth helpers share token validation and user mapping in{" "}
+                            <code>lib/server/oidc.ts</code>.<code>getUser_next()</code> returns HTTP
+                            error responses; <code>getUser_trpc()</code>
+                            throws tRPC errors. Both todo pages read and update the same data.
                         </p>
                     </li>
                     <li>
@@ -183,16 +185,14 @@ return Response.json(todos);`}</code>
                                 admin page
                             </a>{" "}
                             lists todos grouped by user ID and lets admins delete items. Both handlers
-                            authenticate the request and check the admin role:
+                            call the REST API, whose handlers authenticate the request and check the
+                            admin role:
                         </p>
                         <pre>
-                            <code>{`listAllUserTodos: t.procedure.query(async ({ ctx: { req } }) => {
-  const user = await getUser(req);
-  if (!user.isAdmin) {
-    throw new TRPCError({ code: "FORBIDDEN" });
-  }
-  return getTodosStore().readAllTodos();
-})`}</code>
+                            <code>{`const user = await getUser_next(req);
+if (user instanceof Response) return user;
+if (!user.isAdmin) return new Response(null, { status: 403 });
+return Response.json(await getTodosStore().readAllTodos());`}</code>
                         </pre>
                         <p>
                             The browser uses <code>canSeeAdminNavigation</code> to show the Admin link.

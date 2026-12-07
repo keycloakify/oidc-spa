@@ -8,7 +8,7 @@ const newTodo = ref("");
 const isSubmitting = ref(false);
 
 async function loadTodos() {
-    const response = await fetchWithAuth("/api/todos");
+    const response = await fetchWithAuth("/api/express/todos");
     todos.value = await response.json();
 }
 
@@ -18,7 +18,7 @@ async function addTodo() {
     if (isSubmitting.value || newTodo.value.trim() === "") return;
 
     isSubmitting.value = true;
-    await fetchWithAuth("/api/todos", {
+    await fetchWithAuth("/api/express/todos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: newTodo.value })

@@ -10,8 +10,8 @@ function Home() {
             <h1>oidc-spa + TanStack Router</h1>
             <p>
                 A minimal todo app showing OpenID Connect across the stack. TanStack Router and Vite run
-                the SPA; Express hosts a REST API and tRPC. Both APIs authenticate access tokens and use
-                the same todo store.
+                the SPA; a Node HTTP server hosts an Express REST API and tRPC. Both APIs authenticate
+                access tokens and use the same todo store.
             </p>
             <div className="example-links">
                 <Link to="/todo-list-trpc">
@@ -25,8 +25,8 @@ function Home() {
             </div>
             <p>
                 The <Link to="/todo-list-admin">admin page</Link> groups todos by user and lets admins
-                delete items. Open your <Link to="/account">account page</Link> from the avatar to view
-                your profile and available Keycloak account actions.
+                delete items through the Express API. Open your <Link to="/account">account page</Link>{" "}
+                from the avatar to view your profile and available Keycloak account actions.
             </p>
             <section aria-labelledby="integration-heading">
                 <h2 id="integration-heading">How the integration is set up</h2>
@@ -87,8 +87,8 @@ function Home() {
                             <code>src/routes/_authenticated/route.tsx</code> calls{" "}
                             <code>enforceLogin</code> before its children load. Home and inactivity
                             logout remain public. The pathless route adds no URL segment.
-                            <code>src/main.tsx</code> mounts the inactivity warning overlay alongside the
-                            router so it can appear on any page.
+                            <code>src/routes/__root.tsx</code> mounts the inactivity warning overlay
+                            alongside the page outlet so it can appear on any page.
                         </p>
                         <pre>
                             <code>{`export const Route = createFileRoute("/_authenticated")({
@@ -97,20 +97,50 @@ function Home() {
                         </pre>
                     </li>
                     <li>
-                        <h3>Authenticate both API implementations</h3>
+                        <h3>Assemble the server and choose an entry point</h3>
                         <p>
-                            The tRPC client attaches an access token to requests to{" "}
-                            <code>/api/trpc</code>. Its procedures call <code>getUser(req)</code> in the
-                            handler. The Express implementation uses <code>/api/todos</code> and the same
-                            auth helper. The client uses <code>fetchWithAuth()</code> from{" "}
-                            <code>src/oidc.ts</code> to attach its access token:
+                            <a href={`${sourceUrl}/server/handlers/index.ts`}>
+                                <code>server/handlers/index.ts</code>
+                            </a>{" "}
+                            dispatches standard Web <code>Request</code> objects to the Express and tRPC
+                            handlers by their path prefixes. Each handler returns a <code>Response</code>
+                            .
+                        </p>
+                        <p>
+                            <a href={`${sourceUrl}/server/index.ts`}>
+                                <code>server/index.ts</code>
+                            </a>{" "}
+                            starts the server with <code>srvx</code> for development or self hosting.
+                            With <code>--api-only</code>, it listens on port 3001 while Vite serves the
+                            frontend on port 3000. Without that flag, it also serves the built SPA on
+                            port 3000.{" "}
+                            <a href={`${sourceUrl}/api/index-vercel.ts`}>
+                                <code>api/index-vercel.ts</code>
+                            </a>{" "}
+                            exports a <code>fetch</code> handler for Vercel, without calling{" "}
+                            <code>listen()</code>.
+                        </p>
+                    </li>
+                    <li>
+                        <h3>Authenticate each API request</h3>
+                        <p>
+                            <code>server/oidc.ts</code> shares token validation and the server's user
+                            mapping. Express handlers call <code>getUser_express(req, res)</code>; tRPC
+                            procedures call <code>getUser_trpc(req)</code>. Each helper rejects
+                            unauthenticated requests using its transport's response mechanism.
+                        </p>
+                        <p>
+                            The tRPC client is defined below the component in{" "}
+                            <code>todo-list-trpc.tsx</code>. It attaches an access token to requests to{" "}
+                            <code>/api/trpc</code> through its header callback. The REST and admin pages
+                            use <code>fetchWithAuth()</code> from <code>src/oidc.ts</code>:
                         </p>
                         <pre>
-                            <code>{`const response = await fetchWithAuth("/api/todos");`}</code>
+                            <code>{`const response = await fetchWithAuth("/api/express/todos");`}</code>
                         </pre>
                         <p>
-                            Every backend operation validates authentication. Admin procedures also check{" "}
-                            <code>user.isAdmin</code>, while personal todos are scoped to{" "}
+                            Every backend operation validates authentication. Express admin handlers also
+                            check <code>user.isAdmin</code>, while personal todos are scoped to{" "}
                             <code>user.id</code>. Hiding the Admin link is only a UI convenience. DPoP is
                             handled transparently by oidc-spa's early initialization.
                         </p>

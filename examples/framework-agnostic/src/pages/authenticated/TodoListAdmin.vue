@@ -1,12 +1,15 @@
 <script setup lang="ts">
 import { onMounted, ref, shallowRef } from "vue";
-import { trpc, type RouterOutputs } from "../../trpc";
+import { fetchWithAuth } from "../../oidc";
+import type { TodoItem } from "../../../server/data/todos";
 
-const usersTodos = shallowRef<RouterOutputs["todos"]["listAllUserTodos"]>();
+const usersTodos = shallowRef<{ userId: string; todos: TodoItem[] }[]>();
 const isDeleting = ref(false);
 
 async function loadTodos() {
-    usersTodos.value = await trpc.todos.listAllUserTodos.query();
+    const response = await fetchWithAuth("/api/express/todos/all");
+    if (!response.ok) throw response;
+    usersTodos.value = await response.json();
 }
 
 onMounted(loadTodos);
@@ -15,7 +18,10 @@ async function deleteTodo(userId: string, todoId: number) {
     if (isDeleting.value) return;
 
     isDeleting.value = true;
-    await trpc.todos.delete.mutate({ userId, todoId });
+    const response = await fetchWithAuth(`/api/express/todos/${encodeURIComponent(userId)}/${todoId}`, {
+        method: "DELETE"
+    });
+    if (!response.ok) throw response;
     await loadTodos();
     isDeleting.value = false;
 }

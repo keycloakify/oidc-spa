@@ -48,8 +48,8 @@ npm run build
 npm start
 ```
 
-`npm start` uses the built-in `react-router-serve` CLI; `PORT` changes its listening port.
-It serves the frontend files and the generated backend. On Vercel, choose this example's directory as the project root. Deployment routing is
+`npm start` uses `react-router-serve` to serve the frontend files and the generated
+React Router backend on port 3000. On Vercel, choose this example's directory as the project root. Deployment routing is
 owned by `vercel.json`; adapt it when changing API paths, assets, the basename or route discovery.
 See [api/README.md](api/README.md). Other adapters need equivalent request dispatch.
 
@@ -74,3 +74,8 @@ paths in `prerender`, use `redirectUriPath: "/openid-callback/"`, register that 
 serve `__spa-fallback.html` for it and other frontend misses. Keep this example's API-only mode,
 custom client fetch, and backend rewrites. Selected public pages can render at build time while
 protected server loaders/actions remain available at runtime.
+
+The tRPC Fetch handler is defined in `app/routes/api/trpc.$.ts`; its
+`Router` type is used by the client defined below the todo page. Native REST
+routes implement personal todos and admin listing/deletion. Each handler calls
+its auth helper, and admin handlers additionally check `user.isAdmin`.

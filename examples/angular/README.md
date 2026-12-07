@@ -90,22 +90,22 @@ provideOidc({
 
 Use whichever configuration source suits your application: constants, Angular environment files,
 or an existing configuration service. In this example, an async getter fetches public settings from
-`/api/oidc-client-env` and builds the OIDC configuration in Angular. That endpoint is a convenience
+`/api/express/oidc-client-env` and builds the OIDC configuration in Angular. That endpoint is a convenience
 for switching providers without rebuilding the frontend. Its response is an allowlist of public
 environment values, rather than an oidc-spa configuration object. The request does not set
 `REQUIRE_ACCESS_TOKEN`, so it can run before authentication is initialized.
 
 ### Express companion
 
-- `server/app.ts` exports the shared Express application. `server/index-node.ts` starts the
-  standalone server; `api/index-vercel.ts` exposes a request handler for Vercel without calling
-  `app.listen()`.
+- `server/handlers/index.ts` dispatches standard Web requests to the Express Fetch handler.
+  `server/index.ts` starts it with srvx; `api/index-vercel.ts` exports a `{ fetch }` object
+  for Vercel without starting a server.
 - `server/oidc.ts` configures token validation independently through `.withRuntimeConfigs()`.
   `extractRequestAuthContext()` and `validateAndGetAccessTokenClaims()` from `oidc-spa/server`
-  validate the request, then `getUser(req)` maps the claims to `User_server`: `id` and `isAdmin`.
+  validate the request, then `getUser_express(req, res)` maps the claims to `User_server`: `id` and `isAdmin`.
   An optional `roles` array containing `admin` grants admin access. Introspection credentials stay
   on the server.
-- `server/api.ts` authenticates personal todo requests and independently authorizes both admin
+- `server/handlers/todos-express.ts` authenticates personal todo requests and independently authorizes both admin
   endpoints. Authentication failures preserve oidc-spa's suggested HTTP status. Browser guards and
   navigation flags do not grant API access.
 
@@ -115,12 +115,12 @@ does not require adopting `oidc-spa/server`.
 
 The API has four protected operations:
 
-| Method | Path                         | Access                                             |
-| ------ | ---------------------------- | -------------------------------------------------- |
-| GET    | `/api/todos`                 | Read the authenticated user's todos                |
-| POST   | `/api/todos`                 | Add a todo with JSON `{ "name": "Get groceries" }` |
-| GET    | `/api/todos/all`             | Admin: list all todos grouped by user ID           |
-| DELETE | `/api/todos/:userId/:todoId` | Admin: delete a user's todo                        |
+| Method | Path                                 | Access                                             |
+| ------ | ------------------------------------ | -------------------------------------------------- |
+| GET    | `/api/express/todos`                 | Read the authenticated user's todos                |
+| POST   | `/api/express/todos`                 | Add a todo with JSON `{ "name": "Get groceries" }` |
+| GET    | `/api/express/todos/all`             | Admin: list all todos grouped by user ID           |
+| DELETE | `/api/express/todos/:userId/:todoId` | Admin: delete a user's todo                        |
 
 `server/data/todos` is copied unchanged from the TanStack Start example. It stores ignored
 `todos_*.json` files locally, or uses Upstash Redis when both `KV_REST_API_URL` and `KV_REST_API_TOKEN`
@@ -141,19 +141,18 @@ npm start
 ```
 
 `build:client` runs Angular CLI and writes the static SPA to `dist/client`. `build:server` typechecks
-the backend and bundles `server/index-node.ts` into `dist/server/index.mjs`. `build` runs both.
-Express serves the API and static SPA, including deep-link fallback, on port 3000. `PORT` overrides
-the production port; `API_PORT` overrides the development API port (3001). No Angular server renderer
+the backend and bundles `server/index.ts` into `dist/server/index.mjs`. `build` runs both.
+srvx serves the API and static SPA, including deep-link fallback, on port 3000. Ports are fixed in `server/index.ts`. No Angular server renderer
 is involved. The server bundle leaves npm dependencies external, so a Node deployment also needs the
 production dependencies from `package.json`.
 
 Angular emits hashed JavaScript and CSS bundles at the client root, such as `/main-XXXXXXXX.js`,
 `/chunk-XXXXXXXX.js`, and `/styles-XXXXXXXX.css`. CSS resources are emitted under `/assets/`.
-Both the standalone server and Vercel use these cache policies:
+The standalone server and Vercel use these cache policies for matched APIs and static files:
 
 | Request                                         | Response                                           | Cache-Control                         |
 | ----------------------------------------------- | -------------------------------------------------- | ------------------------------------- |
-| `/api` and `/api/*`, all HTTP methods           | Shared Express API, including public OIDC settings | `no-store`                            |
+| `/api/express/*`, all HTTP methods              | Shared Express API, including public OIDC settings | `no-store`                            |
 | Hashed JS/CSS bundles and `/assets/*`, GET/HEAD | Static build files                                 | `public, max-age=31536000, immutable` |
 | Other static files and page URLs, GET/HEAD      | Static file or SPA `index.html` fallback           | `no-cache`                            |
 
@@ -183,7 +182,7 @@ imports use `.js` extensions, which TypeScript resolves to `.ts` sources and Nod
 compiled JavaScript. Vercel manages the HTTP server and does not run `npm start` or use
 `dist/server/index.mjs`.
 
-Unlike the Vite examples, Angular fetches its public OIDC settings from `/api/oidc-client-env` at
+Unlike the Vite examples, Angular fetches its public OIDC settings from `/api/express/oidc-client-env` at
 runtime. Provider settings are not embedded in the static frontend. Vercel environment changes or
 changes to the packaged `.env` require a new deployment, but no Angular source changes.
 
@@ -192,3 +191,30 @@ The initial scaffold was generated with Angular CLI 22.2.4 using routing, CSS, `
 Lockfiles are ignored and no package manager is imposed.
 
 See the [oidc-spa documentation](https://docs.oidc-spa.dev/) for more details.
+
+## Server organization
+
+Each handler exposes `fetch(request)`, returning a standard Web `Response`:
+
+- `server/handlers/todos-express.ts` handles `/api/express/*` with Express, using
+  `toFetchHandler` from `srvx/node` to expose a Fetch handler.
+- `server/handlers/serve-client.ts` uses `staticMiddleware` from `srvx/static` to
+  serve `dist/client`, with the cache policy and SPA fallback for self hosting.
+
+`server/handlers/index.ts` dispatches requests to the matching API handler.
+When `doServeClient` is enabled, unmatched requests go to `serve-client`; otherwise
+they return 404.
+
+`server/index.ts` loads `.env` and starts the shared Fetch handler with `serve`
+from `srvx`. With `--api-only` it listens on port 3001 and leaves frontend serving to Angular CLI.
+Otherwise it serves the API and built frontend on port 3000.
+
+`api/index-vercel.ts` exports a `{ fetch }` object using the same Express handler with
+`doServeClient: false`. Vercel manages incoming requests and serves the frontend
+from its static CDN. This entry point does not start the standalone Node server.
+
+`server/data/todos` stores todos in local JSON files, or in Upstash Redis when
+`KV_REST_API_URL` and `KV_REST_API_TOKEN` are configured. Frontend response types are declared independently of the backend.
+
+There is no SSR or TanStack Start server runtime. If you already have a backend,
+keep the SPA and replace the example API calls with requests to that backend.

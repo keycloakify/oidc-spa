@@ -1,6 +1,7 @@
 import { useState, type SubmitEvent } from "react";
 import { createFileRoute, useRouter } from "@tanstack/react-router";
-import { trpc } from "~/trpc";
+import { createTRPCClient, httpBatchLink } from "@trpc/client";
+import { getOidc } from "~/oidc";
 
 export const Route = createFileRoute("/_authenticated/todo-list-trpc")({
     loader: () => trpc.todos.list.query(),
@@ -59,3 +60,20 @@ function TodoList() {
         </>
     );
 }
+
+const trpc = createTRPCClient<import("../../../server/handlers/todos-trpc.js").Router>({
+    links: [
+        httpBatchLink({
+            url: "/api/trpc" satisfies typeof import("../../../server/handlers/todos-trpc.js")["default"]["BASE_PATH"],
+            headers: async () => {
+                const oidc = await getOidc();
+
+                return {
+                    Authorization: oidc.isUserLoggedIn
+                        ? `Bearer ${await oidc.getAccessToken()}`
+                        : undefined
+                };
+            }
+        })
+    ]
+});

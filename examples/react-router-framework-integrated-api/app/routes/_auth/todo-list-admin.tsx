@@ -1,51 +1,43 @@
-import { Form, useNavigation } from "react-router";
 import type { Route } from "./+types/todo-list-admin";
-import { z } from "zod";
-import { getUser } from "~/.server/oidc";
-import { getTodosStore } from "~/.server/data/todos";
+import { Form, useLoaderData, useNavigation, useRouteError } from "react-router";
+import { isRouteErrorResponse } from "react-router";
+import type { TodoItem } from "../../.server/data/todos";
+import { fetchWithAuth } from "~/oidc";
 
-export function headers() {
-    return { "Cache-Control": "no-store" };
+export async function clientLoader(): Promise<{ userId: string; todos: TodoItem[] }[]> {
+    const response = await fetchWithAuth("/api/todos/all");
+    if (!response.ok) throw response;
+    return response.json();
 }
 
-export async function loader({ request }: Route.LoaderArgs) {
-    const user = await getUser(request);
-    if (!user.isAdmin) {
-        throw new Response("You need the admin role to view this page.", { status: 403 });
-    }
-    return { usersTodos: await getTodosStore().readAllTodos() };
-}
-
-export async function action({ request }: Route.ActionArgs) {
-    const user = await getUser(request);
-    if (!user.isAdmin) {
-        throw new Response("You need the admin role to delete todos.", { status: 403 });
-    }
-
+export async function clientAction({ request }: Route.ClientActionArgs) {
     const formData = await request.formData();
-    const input = z
-        .object({
-            userId: z.string().min(1),
-            todoId: z.coerce.number().int()
-        })
-        .safeParse(Object.fromEntries(formData));
-    if (!input.success) {
-        throw new Response("Invalid todo.", { status: 400 });
-    }
-
-    const store = getTodosStore();
-    const userTodos = (await store.readAllTodos()).find(({ userId }) => userId === input.data.userId);
-    if (userTodos === undefined) {
-        throw new Response("User not found.", { status: 404 });
-    }
-    await store.updateTodos({
-        userId: input.data.userId,
-        todos: userTodos.todos.filter(todo => todo.id !== input.data.todoId)
+    const userId = String(formData.get("userId"));
+    const todoId = Number(formData.get("todoId"));
+    const response = await fetchWithAuth(`/api/todos/${encodeURIComponent(userId)}/${todoId}`, {
+        method: "DELETE"
     });
+    if (!response.ok) throw response;
     return null;
 }
 
-export default function TodoListAdminPage({ loaderData: { usersTodos } }: Route.ComponentProps) {
+export function ErrorBoundary() {
+    const error = useRouteError();
+    if (!isRouteErrorResponse(error) || error.status !== 403) throw error;
+    return <AccessDenied />;
+}
+
+function AccessDenied() {
+    return (
+        <>
+            <h1>Access denied</h1>
+            <p>You need the admin role to view this page.</p>
+        </>
+    );
+}
+
+export default function TodoListAdmin() {
+    const usersTodos = useLoaderData<typeof clientLoader>();
     const isDeleting = useNavigation().state !== "idle";
 
     return (

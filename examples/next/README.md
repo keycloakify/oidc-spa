@@ -54,32 +54,24 @@ Restart the dev server after changing these settings.
     credentials; this proxy does not authenticate requests.
 -   `lib/oidc.tsx` uses `oidc-spa/nextjs` to define `User_client` with `withUser()`, configure
     providers with `withRuntimeConfigs()`, and export typed hooks and App Router login helpers.
--   `app/layout.tsx` renders the public layout without a root gate. `components/AppHeader.tsx`
-    places gates around its auth controls and admin navigation. Active links use ordinary
-    `usePathname()`, with matching server and client values when returning from authentication.
--   `app/(protected)/layout.tsx` places an `OidcInitializationGate` around `withLoginEnforced` to
-    require sign-in for the todo, admin, and account pages. This keeps components using `useOidc()`
-    on the client. The home and inactivity logout pages remain outside these gates.
--   `autoLogout_returnToUrl` in `lib/oidc.tsx` sends users to `/inactivity-logout` after automatic
-    logout, saving their previous URL in `return_url`. The resume link returns to that URL;
-    the protected layout starts sign-in when needed.
--   `lib/trpc.ts` sends access tokens in the Authorization header using `getOidc()`.
--   `lib/server/oidc.ts` configures token validation separately with `oidc-spa/server`. Its
-    `AccessTokenClaims` schema describes the expected claims, which `getUser(req)` maps to its own
-    `User_server` model. Both user models match the TanStack Start example. The optional `roles` array grants admin access
-    when it contains `admin`. Authentication failures throw a transport-neutral `AuthError` with an
-    HTTP status; token validation failures preserve the status suggested by oidc-spa.
-    `extractRequestAuthContext` handles Next's removal of `basePath` from Route Handler requests
-    when reconstructing the public URL for DPoP validation.
--   `lib/server/trpc.ts` provides authenticated `todos.list` / `todos.add` procedures and admin-only
-    `todos.listAllUserTodos` / `todos.delete` procedures. Each handler passes `ctx.req` to `getUser(req)`;
-    oidc-spa shares validation within each request, including batches. Both admin procedures check
-    `user.isAdmin` independently. Its local `getUser` wrapper translates shared authentication errors
-    into `TRPCError`.
--   `app/api/todos/route.ts` exports authenticated `GET` and `POST` handlers using the same `getUser`
-    helper (`getUser(req)`) and `lib/server/data` store. `app/(protected)/todo-list-api/page.tsx` calls
-    them with `fetch` and an Authorization header. Authentication failures return the corresponding HTTP status;
-    invalid todo input returns 400. Both todo pages share the same data.
+-   `app/layout.tsx` renders the public layout. `components/AppHeader.tsx` waits for OIDC
+    before showing authentication controls and admin navigation.
+-   `app/(protected)/layout.tsx` uses `withLoginEnforced` for todo, admin, and account
+    pages. Home and inactivity logout remain public.
+-   `autoLogout_returnToUrl` in `lib/oidc.tsx` saves the previous URL in `return_url` on the
+    inactivity page; its resume link returns to the protected route.
+-   `app/(protected)/todo-list-trpc/page.tsx` defines its tRPC client below the component.
+    It obtains an access token with `getOidc()` for the Authorization header.
+-   `lib/server/oidc.ts` contains the token schema, provider configuration, user mapping,
+    and `getUser_next` and `getUser_trpc`. The optional `roles` array
+    grants admin access when it contains `admin`. HTTP auth failures return a `Response`;
+    tRPC auth failures throw a `TRPCError`, using oidc-spa's suggested status.
+    `extractRequestAuthContext` accounts for Next's `basePath` during DPoP validation.
+-   `app/api/trpc/[trpc]/route.ts` demonstrates personal `todos.list` and `todos.add`
+    procedures. Each calls `getUser_trpc(req)` and scopes data to `user.id`.
+-   Native Route Handlers implement `GET` / `POST /api/todos`, `GET /api/todos/all`, and
+    `DELETE /api/todos/:userId/:todoId`. They call `getUser_next(req)` and explicitly
+    check `user.isAdmin` for admin operations. Pages call them with `fetchWithAuth()`.
 
 Browser login guards and admin navigation are UI concerns; the API validates and authorizes every
 request independently. `server-only` marks backend modules to prevent accidental client imports.

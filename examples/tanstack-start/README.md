@@ -80,3 +80,7 @@ the filesystem fallback is intended for local development or a Node host with pe
 
 The framework setup follows the [official TanStack Start CLI](https://tanstack.com/start/latest/docs/framework/react/getting-started)
 and [Vercel deployment guide](https://tanstack.com/start/latest/docs/framework/react/guide/hosting#vercel--official-partner).
+
+Admin listing and deletion use the native REST routes at `/api/todos/all` and
+`DELETE /api/todos/:userId/:todoId`. Both require the admin role on the server;
+the admin page calls them through `fetchWithAuth()`.
