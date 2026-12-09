@@ -360,7 +360,7 @@ export type ParamsOfCreateOidc<User> = {
      * autoLogout_returnToUrl: () =>
      *     `/your-session-has-expired?return_url=${encodeURIComponent(location.href)}`
      */
-    autoLogout_returnToUrl?: string | (() => string);
+    autoLogout_returnToUrl?: string | (() => MaybeAsync<string>);
 
     /**
      * NOTE: Can be provided as parameter to the Vite plugin or to oidcEarlyInit()

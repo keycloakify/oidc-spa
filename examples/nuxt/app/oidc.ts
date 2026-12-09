@@ -52,16 +52,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
     })
     .withRuntimeConfigs(async () => {
         const { public: config } = useRuntimeConfig();
-        const autoLogout_returnToUrl = () =>
-            `/inactivity-logout?return_url=${encodeURIComponent(location.href)}`;
-
-        const keycloakThemeQueryParams = () => ({
-            // Standard Keycloak parameter.
-            ui_locales: "en",
-            // This is a non standard parameter. See: https://docs.keycloakify.dev/starter-themes/shadcn-ui-tailwind
-            "color-scheme": "dark"
-        });
-
         switch (config.oidcProvider) {
             case "mock":
                 return {
@@ -74,7 +64,7 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     issuerUri: config.keycloakIssuerUri,
                     clientId: config.keycloakClientId,
                     autoLogout_returnToUrl,
-                    authorizationParams: keycloakThemeQueryParams,
+                    authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
             case "Keycloak2":
@@ -83,7 +73,7 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     issuerUri: config.keycloak2IssuerUri,
                     clientId: config.keycloak2ClientId,
                     autoLogout_returnToUrl,
-                    authorizationParams: keycloakThemeQueryParams,
+                    authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
             case "Auth0":
@@ -114,3 +104,15 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
         }
     })
     .createUtils();
+
+const autoLogout_returnToUrl = () =>
+    `/inactivity-logout?return_url=${encodeURIComponent(location.href)}`;
+
+// This let you transport the language and theme preference of the app over to the Keycloak
+// login pages.
+const kcThemeParams = () => ({
+    // Keycloak standard parameter.
+    ui_locales: "en",
+    // This is a non standard parameter. See: https://docs.keycloakify.dev/starter-themes/shadcn-ui-tailwind
+    "color-scheme": "dark"
+});

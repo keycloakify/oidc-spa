@@ -1711,11 +1711,11 @@ export async function createOidc_nonMemoized<User>(params: {
 
     let wouldHaveAutoLoggedOutIfBrowserWasOnline = false;
 
-    const logoutAutomatically = (): Promise<never> =>
+    const callLogoutWithConfiguredAutoLogoutReturnToUrl = async (): Promise<never> =>
         oidc_loggedIn.logout({
             returnToUrl:
                 typeof autoLogout_returnToUrl === "function"
-                    ? autoLogout_returnToUrl()
+                    ? await autoLogout_returnToUrl()
                     : autoLogout_returnToUrl
         });
 
@@ -1724,7 +1724,7 @@ export async function createOidc_nonMemoized<User>(params: {
         isUserLoggedIn: true,
         getTokens: async params_getTokens => {
             if (wouldHaveAutoLoggedOutIfBrowserWasOnline) {
-                await logoutAutomatically();
+                await callLogoutWithConfiguredAutoLogoutReturnToUrl();
                 assert(false);
             }
 
@@ -2457,7 +2457,7 @@ export async function createOidc_nonMemoized<User>(params: {
                         return;
                     }
 
-                    await logoutAutomatically();
+                    await callLogoutWithConfiguredAutoLogoutReturnToUrl();
                 }
 
                 invokeAllCallbacks({ secondsLeft });
