@@ -278,6 +278,9 @@ export function createOidcSpaUtils<DecodedAccessToken extends Record<string, unk
             assert(publicSigningKeys !== undefined, "3304483302");
 
             if (!publicSigningKeys.kidSet.has(kid)) {
+                // The IdP may have rotated its signing keys since they were fetched.
+                evtInvalidSignature.post();
+
                 return id<ValidateAndDecodeAccessToken.ReturnType.Errored>({
                     isSuccess: false,
                     errorCause: "validation error",
