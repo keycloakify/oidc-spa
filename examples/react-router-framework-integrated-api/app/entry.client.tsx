@@ -13,6 +13,7 @@ const fetchWithAuth: RouterFetch = async (input, context) => {
     const request = new Request(input);
     const oidc = await getOidc();
     if (oidc.isUserLoggedIn) {
+        // oidc-spa's interceptor transparently applies DPoP when supported and enabled in vite.config.ts.
         request.headers.set("Authorization", `Bearer ${await oidc.getAccessToken()}`);
     }
 

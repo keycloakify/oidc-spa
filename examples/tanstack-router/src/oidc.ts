@@ -126,6 +126,7 @@ export const fetchWithAuth: typeof fetch = async (input, init) => {
     const oidc = await getOidc();
 
     if (oidc.isUserLoggedIn) {
+        // oidc-spa's interceptor transparently applies DPoP when supported and enabled in vite.config.ts.
         request.headers.set("Authorization", `Bearer ${await oidc.getAccessToken()}`);
     }
 

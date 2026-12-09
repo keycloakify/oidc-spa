@@ -76,6 +76,7 @@ const trpc = createTRPCClient<import("@/app/api/trpc/[trpc]/route").Router>({
                 const oidc = await getOidc();
 
                 return {
+                    // oidc-spa's interceptor transparently applies DPoP when supported and enabled in next.config.ts.
                     Authorization: oidc.isUserLoggedIn
                         ? `Bearer ${await oidc.getAccessToken()}`
                         : undefined

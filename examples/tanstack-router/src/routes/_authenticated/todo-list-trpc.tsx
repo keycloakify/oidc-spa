@@ -69,6 +69,7 @@ const trpc = createTRPCClient<import("../../../server/handlers/todos-trpc.js").R
                 const oidc = await getOidc();
 
                 return {
+                    // oidc-spa's interceptor transparently applies DPoP when supported and enabled in vite.config.ts.
                     Authorization: oidc.isUserLoggedIn
                         ? `Bearer ${await oidc.getAccessToken()}`
                         : undefined
