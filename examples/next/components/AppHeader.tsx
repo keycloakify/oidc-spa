@@ -19,6 +19,7 @@ export function AppHeader() {
                     <AppNavLink href="/">Home</AppNavLink>
                     <AppNavLink href="/todo-list-trpc">Todos · tRPC</AppNavLink>
                     <AppNavLink href="/todo-list-api">Todos · API</AppNavLink>
+                    <AppNavLink href="/todo-list-rsc">Todos · RSC</AppNavLink>
                     {isUserLoggedIn && user.canSeeAdminNavigation && (
                         <AppNavLink href="/todo-list-admin">Admin</AppNavLink>
                     )}

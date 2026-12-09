@@ -127,3 +127,20 @@ export async function getUser_trpc(req: Request): Promise<User_server> {
 
     return accessTokenClaimsToUser(result.accessTokenClaims);
 }
+
+export async function getUser_rsc(accessToken: string): Promise<User_server> {
+    const result = await validateAndGetAccessTokenClaims({
+        scheme: "Bearer",
+        accessToken,
+        // NOTE: In this context we can't attach or verify the DPoP proof.
+        rejectIfAccessTokenDPoPBound: false
+    });
+
+    if (!result.isSuccess) {
+        console.warn(result.debugErrorMessage);
+        // NOTE: Could use experimental next's import { unauthorized } from "next/navigation";
+        throw new Error(`${result.recommendedHttpErrorStatusCode}: Could not authenticate request.`);
+    }
+
+    return accessTokenClaimsToUser(result.accessTokenClaims);
+}

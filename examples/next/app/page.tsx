@@ -30,13 +30,20 @@ export default function HomePage() {
                     <strong>Todos with fetch</strong>
                     <span>Use ordinary HTTP requests with Next.js Route Handlers.</span>
                 </Link>
+                <Link href="/todo-list-rsc">
+                    <strong>Todos with React Server Components</strong>
+                    <span>
+                        Render your todos as Markdown on the server without shipping the parser to the
+                        browser.
+                    </span>
+                </Link>
             </div>
             <p>
-                This example follows the TanStack Start example, comparing tRPC with Next.js Route
-                Handlers. Both implementations use the same auth helper and todo storage. The{" "}
-                <Link href="/todo-list-admin">admin page</Link> lists todos grouped by user and lets
-                admins delete items. Open your <Link href="/account">account page</Link> from the avatar
-                to view your profile and available account actions.
+                This example follows the TanStack Start example, comparing tRPC, Next.js Route Handlers,
+                and Markdown rendered through a Server Function. All three use the same per-user todo
+                storage. The <Link href="/todo-list-admin">admin page</Link> lists todos grouped by user
+                and lets admins delete items. Open your <Link href="/account">account page</Link> from
+                the avatar to view your profile and available account actions.
             </p>
             <section aria-labelledby="integration-heading">
                 <h2 id="integration-heading">How the integration is set up</h2>
