@@ -19,6 +19,7 @@ const cacheDirPath = pathJoin(__dirname, "..", "node_modules", ".cache", "script
 const srcDirPath = pathJoin(projectDirPath, "src");
 const packageJson = JSON.parse(fs.readFileSync(pathJoin(projectDirPath, "package.json"), "utf8")) as {
     version: string;
+    sideEffects: string[];
     exports: Record<string, { types?: string; module: string; import: string; default: string }>;
 };
 
@@ -432,6 +433,7 @@ for (const targetFormat of ["cjs", "esm"] as const) {
         return JSON.stringify(o, null, 4);
     })();
 
+    // Rebase package paths, including exports and sideEffects, to the published dist root.
     modifiedPackageJsonContent = modifiedPackageJsonContent
         .replace(/"dist\//g, '"')
         .replace(/"\.\/dist\//g, '"./')
@@ -505,6 +507,13 @@ for (const [name, entry] of Object.entries(packageJson.exports)) {
 
     const cjsPath = entry.import.replace("/esm/", "/").replace(/\.mjs$/, ".js");
     assert(!fs.existsSync(pathJoin(projectDirPath, cjsPath)), `Unexpected CommonJS build for ${name}`);
+}
+
+for (const sideEffectPath of packageJson.sideEffects) {
+    assert(
+        fs.existsSync(pathJoin(projectDirPath, sideEffectPath)),
+        `Missing side effect: ${sideEffectPath}`
+    );
 }
 
 console.log(`✓ built in ${((Date.now() - startTime) / 1000).toFixed(2)}s`);

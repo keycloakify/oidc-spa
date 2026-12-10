@@ -27,6 +27,13 @@ async function load(contents, { stubs = {}, globals = {} } = {}) {
                     build.onResolve({ filter: /.*/ }, ({ path }) =>
                         Object.hasOwn(stubs, path) ? { path, namespace: "fixture" } : undefined
                     );
+                    // Published sideEffects metadata covers the compiled bootstrap, not this source fixture.
+                    build.onResolve({ filter: /^\.\/src\/nextjs-plugin\/client$/ }, () => ({
+                        path: fileURLToPath(
+                            new URL("../../src/nextjs-plugin/client.ts", import.meta.url)
+                        ),
+                        sideEffects: true
+                    }));
                     build.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({
                         contents: stubs[path]
                     }));

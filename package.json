@@ -173,7 +173,7 @@
         "access": "public"
     },
     "sideEffects": [
-        "**/nextjs-plugin/client.*"
+        "./dist/esm/nextjs-plugin/client.mjs"
     ],
     "main": "dist/entrypoint.js",
     "types": "dist/entrypoint.d.ts",
