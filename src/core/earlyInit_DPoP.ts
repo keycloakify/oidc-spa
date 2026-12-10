@@ -360,6 +360,7 @@ function createGetServerClockOffset(params: {
 
         try {
             const requestSentAt = Date.now();
+            const requestSentAt_monotonic = performance.now();
 
             const response = await fetch(probeUrl, {
                 method: probeMethod,
@@ -373,6 +374,17 @@ function createGetServerClockOffset(params: {
 
             // NOTE: Only the headers are needed, release the connection.
             response.body?.cancel().catch(() => {});
+
+            {
+                const elapsed_wallClock = responseReceivedAt - requestSentAt;
+                const elapsed_monotonic = responseReceivedAt_monotonic - requestSentAt_monotonic;
+
+                if (Math.abs(elapsed_wallClock - elapsed_monotonic) > CLOCK_JUMP_TOLERANCE_MS) {
+                    // NOTE: The wall clock changed (or the system slept) while the probe was
+                    // in flight, the measurement is unreliable. Not cached, retried next time.
+                    return undefined;
+                }
+            }
 
             const offset = computeServerClockOffset({
                 dateHeaderValue: response.headers.get("Date"),
