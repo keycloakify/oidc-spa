@@ -328,9 +328,33 @@ function createGetServerClockOffset(params: {
 
     const PROBE_TIMEOUT_MS = 2_000;
 
+    // NOTE: Beyond this divergence between wall clock and monotonic clock elapsed time,
+    // we assume the wall clock was changed (NTP sync, manual change) or the system slept,
+    // and the cached offset no longer holds.
+    const CLOCK_JUMP_TOLERANCE_MS = 1_000;
+
     let prOffset: Promise<number> | undefined = undefined;
 
-    const probe = async (): Promise<number | undefined> => {
+    let measuredAt: { dateNow: number; performanceNow: number } | undefined = undefined;
+
+    const hasClockJumpedSinceMeasurement = (): boolean => {
+        if (measuredAt === undefined) {
+            return false;
+        }
+
+        const elapsed_wallClock = Date.now() - measuredAt.dateNow;
+        const elapsed_monotonic = performance.now() - measuredAt.performanceNow;
+
+        return Math.abs(elapsed_wallClock - elapsed_monotonic) > CLOCK_JUMP_TOLERANCE_MS;
+    };
+
+    const probe = async (): Promise<
+        | {
+              offset: number;
+              measuredAt: { dateNow: number; performanceNow: number };
+          }
+        | undefined
+    > => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
 
@@ -345,16 +369,29 @@ function createGetServerClockOffset(params: {
             });
 
             const responseReceivedAt = Date.now();
+            const responseReceivedAt_monotonic = performance.now();
 
             // NOTE: Only the headers are needed, release the connection.
             response.body?.cancel().catch(() => {});
 
-            return computeServerClockOffset({
+            const offset = computeServerClockOffset({
                 dateHeaderValue: response.headers.get("Date"),
                 ageHeaderValue: response.headers.get("Age"),
                 requestSentAt,
                 responseReceivedAt
             });
+
+            if (offset === undefined) {
+                return undefined;
+            }
+
+            return {
+                offset,
+                measuredAt: {
+                    dateNow: responseReceivedAt,
+                    performanceNow: responseReceivedAt_monotonic
+                }
+            };
         } catch {
             return undefined;
         } finally {
@@ -362,17 +399,27 @@ function createGetServerClockOffset(params: {
         }
     };
 
-    const getOrStartProbe = (): Promise<number> =>
-        (prOffset ??= probe().then(offset => {
-            if (offset === undefined) {
+    const getOrStartProbe = (): Promise<number> => {
+        if (hasClockJumpedSinceMeasurement()) {
+            // NOTE: The offset is relative to the wall clock it was measured against,
+            // remeasure rather than apply it to a clock that has since been changed.
+            prOffset = undefined;
+            measuredAt = undefined;
+        }
+
+        return (prOffset ??= probe().then(result => {
+            if (result === undefined) {
                 // NOTE: Failures aren't cached so that a transient error is retried
                 // the next time an offset is needed.
                 prOffset = undefined;
                 return 0;
             }
 
-            return offset;
+            measuredAt = result.measuredAt;
+
+            return result.offset;
         }));
+    };
 
     const prefetch = () => {
         getOrStartProbe();
@@ -961,7 +1008,8 @@ export type ParamsOfDPoP = {
      * The request is sent once per page load, when the OIDC client is created, so it
      * normally completes before the first proof is needed. It is sent without credentials
      * and with a 2 second timeout. If it fails, the local clock is used and the probe is
-     * retried the next time a first proof is generated. Skews smaller than the
+     * retried the next time a first proof is generated. It is also re-sent if the local
+     * clock is changed (or the system sleeps) after the measurement. Skews smaller than the
      * measurement uncertainty (about half a second plus half the round trip) are ignored.
      *
      * Requirements for the endpoint:
