@@ -1,6 +1,7 @@
 import { assert } from "../tools/tsafe/assert";
 import { generateES256DPoPProof } from "../tools/generateES256DPoPProof";
 import { createGetServerDateNow, type ParamsOfCreateGetServerDateNow } from "../tools/getServerDateNow";
+import { computeServerClockOffset } from "../tools/computeServerClockOffset";
 import { prModuleCreateOidc } from "./earlyInit_prModuleCreateOidc";
 
 type DPoPState = import("./createOidc").Exports_DPoP.DPoPState;
@@ -10,6 +11,9 @@ type DPoPStore = {
     set: (dpopState: DPoPState) => Promise<void>;
     flush: () => Promise<void>;
 };
+
+/** Set by registerInterceptors when a server clock probe is configured. */
+let prefetchServerClockOffset: (() => void) | undefined = undefined;
 
 // NOTE: Using object instead of Map because Map is not freezed.
 const dpopStoreByClientId: { [configId: string]: DPoPStore | undefined } = {};
@@ -126,6 +130,10 @@ const exports_createDPoPStore: import("./createOidc").Exports_DPoP["createDPoPSt
     configId,
     clientId
 }) => {
+    // NOTE: The first DPoP proof (authorization code exchange) usually follows shortly after,
+    // start measuring the server clock now so that it is off the critical path.
+    prefetchServerClockOffset?.();
+
     const dpopStore = createAndRecordDPoPStore({ implementation, configId });
 
     function addToJSONPropertyToKeys(dpopState: DPoPState): void {
@@ -309,7 +317,106 @@ function generateMaterialToUpgradeBearerRequestToDPoP(params: {
     };
 }
 
-function registerInterceptors() {
+type ServerClockProbeMethod = "HEAD" | "GET";
+
+function createGetServerClockOffset(params: {
+    fetch: typeof window.fetch;
+    probeUrl: string;
+    probeMethod: ServerClockProbeMethod;
+}) {
+    const { fetch, probeUrl, probeMethod } = params;
+
+    const PROBE_TIMEOUT_MS = 2_000;
+
+    let prOffset: Promise<number> | undefined = undefined;
+
+    const probe = async (): Promise<number | undefined> => {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), PROBE_TIMEOUT_MS);
+
+        try {
+            const requestSentAt = Date.now();
+
+            const response = await fetch(probeUrl, {
+                method: probeMethod,
+                cache: "no-store",
+                credentials: "omit",
+                signal: controller.signal
+            });
+
+            const responseReceivedAt = Date.now();
+
+            // NOTE: Only the headers are needed, release the connection.
+            response.body?.cancel().catch(() => {});
+
+            return computeServerClockOffset({
+                dateHeaderValue: response.headers.get("Date"),
+                ageHeaderValue: response.headers.get("Age"),
+                requestSentAt,
+                responseReceivedAt
+            });
+        } catch {
+            return undefined;
+        } finally {
+            clearTimeout(timer);
+        }
+    };
+
+    const getOrStartProbe = (): Promise<number> =>
+        (prOffset ??= probe().then(offset => {
+            if (offset === undefined) {
+                // NOTE: Failures aren't cached so that a transient error is retried
+                // the next time an offset is needed.
+                prOffset = undefined;
+                return 0;
+            }
+
+            return offset;
+        }));
+
+    const prefetch = () => {
+        getOrStartProbe();
+    };
+
+    const getServerClockOffset = (params: {
+        signal: AbortSignal | null | undefined;
+    }): Promise<number> => {
+        const { signal } = params;
+
+        const toAbortError = () =>
+            signal?.reason ?? new DOMException("The operation was aborted.", "AbortError");
+
+        if (signal?.aborted) {
+            return Promise.reject(toAbortError());
+        }
+
+        const prOffset_current = getOrStartProbe();
+
+        if (signal === undefined || signal === null) {
+            return prOffset_current;
+        }
+
+        return new Promise<number>((resolve, reject) => {
+            const onAbort = () => reject(toAbortError());
+
+            signal.addEventListener("abort", onAbort, { once: true });
+
+            prOffset_current.then(offset => {
+                signal.removeEventListener("abort", onAbort);
+                resolve(offset);
+            });
+        });
+    };
+
+    return { getServerClockOffset, prefetch };
+}
+
+function registerInterceptors(params: {
+    serverClockProbeUrl: string | undefined;
+    serverClockProbeMethod: ServerClockProbeMethod;
+}) {
+    const { serverClockProbeUrl, serverClockProbeMethod } = params;
+
     function readNonceFromResponseHeader(params: {
         getResponseHeader: (headerName: string) => string | null;
     }) {
@@ -523,6 +630,17 @@ function registerInterceptors() {
     {
         const fetch_before = window.fetch;
 
+        const { getServerClockOffset, prefetch } =
+            serverClockProbeUrl === undefined
+                ? { getServerClockOffset: undefined, prefetch: undefined }
+                : createGetServerClockOffset({
+                      fetch: fetch_before,
+                      probeUrl: new URL(serverClockProbeUrl, window.location.href).href,
+                      probeMethod: serverClockProbeMethod
+                  });
+
+        prefetchServerClockOffset = prefetch;
+
         window.fetch = async (input, init) => {
             handle: {
                 if (init === undefined) {
@@ -582,16 +700,27 @@ function registerInterceptors() {
                         .reverse()
                         .find(() => true) ?? {};
 
+                const getServerDateNow = await (async () => {
+                    if (paramsOfCreateGetServerDateNow !== undefined) {
+                        return createGetServerDateNow(paramsOfCreateGetServerDateNow);
+                    }
+
+                    if (getServerClockOffset === undefined) {
+                        return () => Date.now();
+                    }
+
+                    const offset = await getServerClockOffset({ signal: init.signal });
+
+                    return () => Date.now() + offset;
+                })();
+
                 const dpopProof = await generateES256DPoPProof({
                     keyPair: dpopState.keys,
                     url,
                     accessToken,
                     httpMethod,
                     nonce,
-                    getServerDateNow:
-                        paramsOfCreateGetServerDateNow === undefined
-                            ? () => Date.now()
-                            : createGetServerDateNow(paramsOfCreateGetServerDateNow)
+                    getServerDateNow
                 });
 
                 if (init.headers instanceof Headers) {
@@ -818,11 +947,52 @@ function registerInterceptors() {
     }
 }
 
-export function DPoP(params: { mode: "auto" | "enforced" }) {
-    const { mode } = params;
+export type ParamsOfDPoP = {
+    mode: "auto" | "enforced";
+    /**
+     * Opt-in. URL of an endpoint whose `Date` response header is used to estimate the
+     * offset between the client clock and the server clock, so that the `iat` of the
+     * first DPoP proof (the authorization code exchange, sent before any token is
+     * available to derive server time from) is correct even if the user's clock is off.
+     *
+     * When not set, no probe request is made and the first proof uses the local clock.
+     * Subsequent proofs always derive server time from the issued tokens.
+     *
+     * The request is sent once per page load, when the OIDC client is created, so it
+     * normally completes before the first proof is needed. It is sent without credentials
+     * and with a 2 second timeout. If it fails, the local clock is used and the probe is
+     * retried the next time a first proof is generated. Skews smaller than the
+     * measurement uncertainty (about half a second plus half the round trip) are ignored.
+     *
+     * Requirements for the endpoint:
+     * - Should not be served from a shared cache (CDN). If it is, the `Age` header must be
+     *   present and readable, otherwise the cached `Date` pushes `iat` into the past.
+     * - If cross-origin, it must allow CORS for the app origin and expose the headers
+     *   (`Access-Control-Expose-Headers: Date, Age`). Same-origin endpoints need nothing extra.
+     *
+     * Relative URLs are resolved against the current page URL.
+     *
+     * Example: `"https://auth.example.com/realms/myrealm/.well-known/openid-configuration"`
+     */
+    serverClockProbeUrl?: string;
+    /**
+     * HTTP method used for the `serverClockProbeUrl` request.
+     *
+     * `"HEAD"` avoids downloading a response body. Use `"GET"` if the endpoint does not
+     * support `HEAD` or does not return CORS headers on `HEAD` responses.
+     *
+     * Ignored when `serverClockProbeUrl` is not set.
+     *
+     * Default: `"HEAD"`
+     */
+    serverClockProbeMethod?: ServerClockProbeMethod;
+};
+
+export function DPoP(params: ParamsOfDPoP) {
+    const { mode, serverClockProbeUrl, serverClockProbeMethod = "HEAD" } = params;
 
     const enableDPoP = () => {
-        registerInterceptors();
+        registerInterceptors({ serverClockProbeUrl, serverClockProbeMethod });
         prModuleCreateOidc.then(({ registerExports_DPoP }) => {
             registerExports_DPoP({
                 isEnforced: mode === "enforced",

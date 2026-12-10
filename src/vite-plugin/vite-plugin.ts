@@ -1,6 +1,7 @@
 import type { Plugin, TransformResult } from "vite";
 import { assert } from "../tools/tsafe/assert";
 import type { ApiName } from "../core/earlyInit_browserRuntimeFreeze";
+import type { ParamsOfDPoP } from "../core/earlyInit_DPoP";
 import { createHandleClientEntrypoint } from "./handleClientEntrypoint";
 import { createHandleServerEntrypoint } from "./handleServerEntrypoint";
 import { manageOptimizedDeps } from "./manageOptimizedDeps";
@@ -28,10 +29,9 @@ export type OidcSpaVitePluginParams = {
     /** See: https://docs.oidc-spa.dev/v/v10/security-features/DPoP */
     DPoP?:
         | false
-        | {
+        | ({
               enabled: true;
-              mode: "auto" | "enforced";
-          };
+          } & ParamsOfDPoP);
     /**
      * Determines how session restoration is handled.
      * Session restoration allows users to stay logged in between visits
