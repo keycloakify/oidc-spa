@@ -1,6 +1,6 @@
 {
     "name": "oidc-spa_react-router-framework-example",
-    "description": "React Router Framework:A [React Router](https://reactrouter.com/) 8 application in [Framework mode](https://reactrouter.com/start/modes#framework) with `ssr: false`. React Router builds the frontend without server loaders, server actions, or resource routes. An independent [Express.js](https://expressjs.com/) application provides the REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (5)",
+    "description": "React Router Framework:A [React Router](https://reactrouter.com/) 8 application in [Framework mode](https://reactrouter.com/start/modes#framework) with `ssr: false`. React Router builds the frontend without server loaders, server actions, or resource routes. An independent [Express.js](https://expressjs.com/) application provides the REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (5) highlight:app/routes/_auth/todo-list-api.tsx",
     "private": true,
     "type": "module",
     "scripts": {

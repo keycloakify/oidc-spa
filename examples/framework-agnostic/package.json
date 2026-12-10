@@ -1,6 +1,6 @@
 {
     "name": "oidc-spa_framework-agnostic-example",
-    "description": "Framework-Agnostic Adapter (Vue):A [Vite](https://vite.dev/) SPA demonstrating `oidc-spa/client`, oidc-spa’s framework-agnostic adapter. Shows how to build your own framework integration and authentication utilities, using [Vue](https://vuejs.org/) as an example. Includes an independent [Express.js](https://expressjs.com/) REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (13)",
+    "description": "Framework-Agnostic Adapter (Vue):A [Vite](https://vite.dev/) SPA demonstrating `oidc-spa/client`, oidc-spa’s framework-agnostic adapter. Shows how to build your own framework integration and authentication utilities, using [Vue](https://vuejs.org/) as an example. Includes an independent [Express.js](https://expressjs.com/) REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (13) highlight:src/pages/authenticated/TodoListApi.vue",
     "private": true,
     "type": "module",
     "scripts": {

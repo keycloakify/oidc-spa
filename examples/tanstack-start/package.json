@@ -1,6 +1,6 @@
 {
     "name": "oidc-spa_tanstack-start-example",
-    "description": "TanStack Start:A [TanStack Start](https://tanstack.com/start/latest) application demonstrating both server functions and API routes for its backend todo API, protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. Public pages use request-time server rendering; protected pages render in the browser after authentication. (1)",
+    "description": "TanStack Start:A [TanStack Start](https://tanstack.com/start/latest) application demonstrating both server functions and API routes for its backend todo API, protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. Public pages use request-time server rendering; protected pages render in the browser after authentication. (1) highlight:src/routes/_authenticated/todo-list-server-function.tsx",
     "private": true,
     "type": "module",
     "scripts": {

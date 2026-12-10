@@ -1,6 +1,6 @@
 {
     "name": "oidc-spa_tanstack-start-prerendered-example",
-    "description": "TanStack Start with Prerendering:A follow-up to the reference [TanStack Start](https://tanstack.com/start/latest) example showing the changes needed to [prerender pages](https://tanstack.com/start/latest/docs/framework/react/guide/static-prerendering) at build time and serve the frontend through a CDN, while retaining backend server features. Public pages arrive as complete HTML, readable even with JavaScript disabled. Protected pages arrive with a prerendered layout, and their content appears once authentication is established. No page rendering is needed on each request. (2)",
+    "description": "TanStack Start with Prerendering:A follow-up to the reference [TanStack Start](https://tanstack.com/start/latest) example showing the changes needed to [prerender pages](https://tanstack.com/start/latest/docs/framework/react/guide/static-prerendering) at build time and serve the frontend through a CDN, while retaining backend server features. Public pages arrive as complete HTML, readable even with JavaScript disabled. Protected pages arrive with a prerendered layout, and their content appears once authentication is established. No page rendering is needed on each request. (2) highlight:src/routes/_app/_authenticated/todo-list-server-function.tsx",
     "private": true,
     "type": "module",
     "scripts": {

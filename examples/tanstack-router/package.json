@@ -1,6 +1,6 @@
 {
     "name": "oidc-spa_tanstack-router-example",
-    "description": "TanStack Router:A [Vite](https://vite.dev/)/[React](https://react.dev/) SPA using [TanStack Router](https://tanstack.com/router/latest), with file-based routing and route guards. Includes an independent [Express.js](https://expressjs.com/) REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (3)",
+    "description": "TanStack Router:A [Vite](https://vite.dev/)/[React](https://react.dev/) SPA using [TanStack Router](https://tanstack.com/router/latest), with file-based routing and route guards. Includes an independent [Express.js](https://expressjs.com/) REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (3) highlight:src/routes/_authenticated/todo-list-api.tsx",
     "private": true,
     "type": "module",
     "scripts": {

@@ -1,6 +1,6 @@
 {
     "name": "oidc-spa_react-router-framework-prerendered-example",
-    "description": "React Router Framework with Prerendering:A complementary example showing how to [prerender public pages](https://reactrouter.com/start/framework/rendering#static-pre-rendering) at build time for static hosting or CDN delivery. Public pages display their content without waiting for JavaScript, and remain readable when it is disabled. This approach can be combined with either React Router Framework example: `ssr: false` or [API-only mode](https://reactrouter.com/start/framework/rendering#api-only-mode-unstable). (7)",
+    "description": "React Router Framework with Prerendering:A complementary example showing how to [prerender public pages](https://reactrouter.com/start/framework/rendering#static-pre-rendering) at build time for static hosting or CDN delivery. Public pages display their content without waiting for JavaScript, and remain readable when it is disabled. This approach can be combined with either React Router Framework example: `ssr: false` or [API-only mode](https://reactrouter.com/start/framework/rendering#api-only-mode-unstable). (7) highlight:react-router.config.ts",
     "private": true,
     "type": "module",
     "scripts": {

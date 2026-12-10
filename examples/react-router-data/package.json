@@ -1,6 +1,6 @@
 {
     "name": "oidc-spa_react-router-data-example",
-    "description": "React Router Data Mode:A [Vite](https://vite.dev/)/[React](https://react.dev/) SPA using [React Router](https://reactrouter.com/) 8 in [Data mode](https://reactrouter.com/start/modes#data), with browser-side loaders and actions. Includes an independent [Express.js](https://expressjs.com/) REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (8)",
+    "description": "React Router Data Mode:A [Vite](https://vite.dev/)/[React](https://react.dev/) SPA using [React Router](https://reactrouter.com/) 8 in [Data mode](https://reactrouter.com/start/modes#data), with browser-side loaders and actions. Includes an independent [Express.js](https://expressjs.com/) REST API and an alternative [tRPC](https://trpc.io/) example, both protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (8) highlight:src/pages/TodoListApi.tsx",
     "private": true,
     "type": "module",
     "scripts": {

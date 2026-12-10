@@ -1,6 +1,6 @@
 {
   "name": "oidc-spa_angular-example",
-  "description": "Angular:Reference [Angular](https://angular.dev/) 22 application with an independent [Express.js](https://expressjs.com/) REST API protected by OAuth 2.0 access tokens, with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (10)",
+  "description": "Angular:Reference [Angular](https://angular.dev/) 22 application with an independent [Express.js](https://expressjs.com/) REST API protected by OAuth 2.0 access tokens, with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. (10) highlight:src/app/oidc.ts",
   "version": "0.0.0",
   "scripts": {
     "ng": "ng",
