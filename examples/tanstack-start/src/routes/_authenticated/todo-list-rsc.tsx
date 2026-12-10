@@ -7,18 +7,24 @@ import { oidcFnMiddleware } from "#/oidc";
 
 const getTodosMarkdown = createServerFn({ method: "GET" })
     .middleware([oidcFnMiddleware({ require: "authed request" })])
-    .handler(async ({ context: { oidc } }) => {
-        const todos = await getTodosStore().readTodos({ userId: oidc.user.id });
-        const markdown =
-            todos.length === 0
-                ? "You have **no todos** at the moment."
-                : `## Your todos\n\n${todos
-                      .map(todo => `- ${todo.name.replace(/\r?\n/g, "\n  ")}`)
-                      .join("\n")}`;
+    .handler(
+        async ({
+            context: {
+                oidc: { user }
+            }
+        }) => {
+            const todos = await getTodosStore().readTodos({ userId: user.id });
+            const markdown =
+                todos.length === 0
+                    ? "You have **no todos** at the moment."
+                    : `## Your todos\n\n${todos
+                          .map(todo => `- ${todo.name.replace(/\r?\n/g, "\n  ")}`)
+                          .join("\n")}`;
 
-        // The Markdown parser runs on the server; only the rendered React content is returned.
-        return renderServerComponent(<Markdown>{markdown}</Markdown>);
-    });
+            // The Markdown parser runs on the server; only the rendered React content is returned.
+            return renderServerComponent(<Markdown>{markdown}</Markdown>);
+        }
+    );
 
 export const Route = createFileRoute("/_authenticated/todo-list-rsc")({
     loader: () => getTodosMarkdown(),
