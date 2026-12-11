@@ -931,7 +931,7 @@ export function createUtils<AccessTokenClaims>(params: {
                 let accessTokenClaims: AccessTokenClaims;
 
                 if (accessTokenClaimsSchema === undefined) {
-                    // @ts-expect-error: We know it will match because AccessTokenClaims will default to DecodedAccessToken_RFC9068
+                    // @ts-expect-error: Without a schema, AccessTokenClaims defaults to AccessTokenClaims_specs.
                     accessTokenClaims = accessTokenClaims_original;
                 } else {
                     try {
@@ -991,29 +991,26 @@ type AccessTokenClaims_JWTPayload = {
     iss: string;
     aud: string | string[];
     exp: number;
-    cnf?: {
-        jkt?: string;
-        [key: string]: unknown;
-    };
+    cnf?: AccessTokenClaims_specs["cnf"];
 };
 
+const zCnf = (() => {
+    type TargetType = Exclude<AccessTokenClaims_specs["cnf"], undefined>;
+
+    const zTargetType = z
+        .object({
+            jkt: z.string().optional()
+        })
+        .catchall(z.unknown());
+
+    type InferredType = z.infer<typeof zTargetType>;
+
+    assert<Equals<TargetType, InferredType>>;
+
+    return id<z.ZodType<TargetType>>(zTargetType);
+})();
+
 const zAccessTokenClaims_JWTPayload = (() => {
-    const zCnf = (() => {
-        type TargetType = Exclude<AccessTokenClaims_JWTPayload["cnf"], undefined>;
-
-        const zTargetType = z
-            .object({
-                jkt: z.string().optional()
-            })
-            .catchall(z.unknown());
-
-        type InferredType = z.infer<typeof zTargetType>;
-
-        assert<Equals<TargetType, InferredType>>;
-
-        return id<z.ZodType<TargetType>>(zTargetType);
-    })();
-
     type TargetType = AccessTokenClaims_JWTPayload;
 
     const zTargetType = z.object({
@@ -1031,22 +1028,6 @@ const zAccessTokenClaims_JWTPayload = (() => {
 })();
 
 const zAccessTokenClaims_specs = (() => {
-    const zCnf = (() => {
-        type TargetType = Exclude<AccessTokenClaims_JWTPayload["cnf"], undefined>;
-
-        const zTargetType = z
-            .object({
-                jkt: z.string().optional()
-            })
-            .catchall(z.unknown());
-
-        type InferredType = z.infer<typeof zTargetType>;
-
-        assert<Equals<TargetType, InferredType>>;
-
-        return id<z.ZodType<TargetType>>(zTargetType);
-    })();
-
     type TargetType = AccessTokenClaims_specs;
 
     const zTargetType = z
