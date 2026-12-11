@@ -239,6 +239,32 @@ for (const targetFormat of ["cjs", "esm"] as const) {
                             return;
                         }
 
+                        if (pathBasename(filePath) === "crypto.js") {
+                            fs.writeFileSync(
+                                pathJoin(vendorDirPath, "crypto.LICENSE.txt"),
+                                ["curves", "hashes"]
+                                    .map(name => {
+                                        const dependencyDir = pathJoin(
+                                            projectDirPath,
+                                            "node_modules",
+                                            "@noble",
+                                            name
+                                        );
+                                        const { version } = JSON.parse(
+                                            fs.readFileSync(
+                                                pathJoin(dependencyDir, "package.json"),
+                                                "utf8"
+                                            )
+                                        );
+                                        return `@noble/${name}@${version}\n\n${fs.readFileSync(
+                                            pathJoin(dependencyDir, "LICENSE"),
+                                            "utf8"
+                                        )}`;
+                                    })
+                                    .join("\n\n")
+                            );
+                        }
+
                         esm_bundle: {
                             if (targetFormat !== "esm") {
                                 break esm_bundle;
@@ -277,7 +303,10 @@ for (const targetFormat of ["cjs", "esm"] as const) {
 
                             const webpackConfigJsFilePath = pathJoin(cacheDirPath, "webpack.config.js");
                             const webpackOutputDirPath = pathJoin(cacheDirPath, "webpack_output");
-                            const webpackOutputFilePath = pathJoin(webpackOutputDirPath, "index.js");
+                            const webpackOutputFilePath = pathJoin(
+                                webpackOutputDirPath,
+                                pathBasename(filePath)
+                            );
 
                             fs.writeFileSync(
                                 webpackConfigJsFilePath,
@@ -344,12 +373,16 @@ for (const targetFormat of ["cjs", "esm"] as const) {
                             );
 
                             fs.readdirSync(webpackOutputDirPath)
-                                .filter(fileBasename => !fileBasename.endsWith(".txt"))
                                 .map(fileBasename => pathJoin(webpackOutputDirPath, fileBasename))
                                 .forEach(bundleFilePath => {
-                                    assert(bundleFilePath.endsWith(".js"));
+                                    assert(
+                                        bundleFilePath.endsWith(".js") || bundleFilePath.endsWith(".txt")
+                                    );
 
-                                    if (pathBasename(bundleFilePath) === "index.js") {
+                                    if (
+                                        pathBasename(bundleFilePath) ===
+                                        pathBasename(webpackOutputFilePath)
+                                    ) {
                                         fs.renameSync(webpackOutputFilePath, filePath);
                                     } else {
                                         const bundleFileBasename = pathBasename(bundleFilePath);

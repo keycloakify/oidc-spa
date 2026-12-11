@@ -52,10 +52,7 @@ import {
 } from "./instancesThatCantUseIframes";
 import { ensureNonBlankPaint } from "../tools/ensureNonBlankPaint";
 import { setRoutingCookie, clearRoutingCookie } from "./RoutingCookie";
-import {
-    loadWebcryptoLinerShim,
-    hasLoadWebcryptoLinerShimBeenCalled
-} from "../tools/loadWebcryptoLinerShim";
+import { loadWebCryptoFallback, hasLoadedWebCryptoFallback } from "../tools/loadWebCryptoFallback";
 import type { Evt } from "../tools/Evt";
 import type { ParamsOfCreateGetServerDateNow } from "../tools/getServerDateNow";
 import { SESSION_STORAGE_GLOBAL_PREFIX } from "../tools/lazySessionStorage";
@@ -499,8 +496,8 @@ export async function createOidc_nonMemoized<User>(params: {
     const { value: exports_DPoP } = globalContext.dExports_DPoP.getState();
 
     if (window.crypto.subtle === undefined) {
-        log?.("window.crypto.subtle not present, lazily loading polyfills.");
-        await loadWebcryptoLinerShim();
+        log?.("window.crypto.subtle not present, lazily loading the WebCrypto fallback.");
+        await loadWebCryptoFallback();
     }
 
     if (exports_tokenSubstitution !== undefined) {
@@ -780,9 +777,7 @@ export async function createOidc_nonMemoized<User>(params: {
 
                 return {
                     store: exports_DPoP.createDPoPStore({
-                        implementation: hasLoadWebcryptoLinerShimBeenCalled()
-                            ? "in memory"
-                            : "indexedDB",
+                        implementation: hasLoadedWebCryptoFallback() ? "in memory" : "indexedDB",
                         configId,
                         clientId
                     })
