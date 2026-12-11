@@ -208,7 +208,8 @@ function patchFetchApiToSubstituteTokenPlaceholder(params: {
         const { isFetchLater } = params;
 
         const fn: typeof fetch_actual = async (input, init) => {
-            const request = input instanceof Request ? input : new Request(input, init);
+            // Normalize overrides without losing the browser's original body source.
+            const request = new Request(input, init);
 
             let didSubstitute = false;
 
@@ -246,8 +247,9 @@ function patchFetchApiToSubstituteTokenPlaceholder(params: {
             });
 
             //@ts-expect-error
-            const duplex = init?.duplex ?? (input instanceof Request ? input.duplex : undefined);
+            const duplex = init?.duplex;
 
+            // An undefined body means forwarding the normalized Request's native body.
             let body: BodyInit | undefined;
 
             handle_body: {
@@ -256,19 +258,16 @@ function patchFetchApiToSubstituteTokenPlaceholder(params: {
                         break from_init;
                     }
 
-                    if (!init.body) {
-                        break from_init;
-                    }
-
-                    if (input instanceof Request && input.body !== null) {
+                    if (init.body === undefined || init.body === null) {
                         break from_init;
                     }
 
                     if (typeof init.body === "string") {
-                        body = substitutePlaceholderByRealToken(init.body);
+                        const nextBody = substitutePlaceholderByRealToken(init.body);
 
-                        if (init.body !== body) {
+                        if (init.body !== nextBody) {
                             didSubstitute = true;
+                            body = nextBody;
                         }
 
                         break handle_body;
@@ -290,9 +289,8 @@ function patchFetchApiToSubstituteTokenPlaceholder(params: {
 
                         if (didUrlSearchParamsSubstitute) {
                             didSubstitute = true;
+                            body = next;
                         }
-
-                        body = didUrlSearchParamsSubstitute ? next : init.body;
 
                         break handle_body;
                     }
@@ -319,9 +317,8 @@ function patchFetchApiToSubstituteTokenPlaceholder(params: {
 
                         if (didFormDataSubstitute) {
                             didSubstitute = true;
+                            body = next;
                         }
-
-                        body = didFormDataSubstitute ? next : init.body;
 
                         break handle_body;
                     }
@@ -330,7 +327,6 @@ function patchFetchApiToSubstituteTokenPlaceholder(params: {
                         break from_init;
                     }
 
-                    body = init.body;
                     break handle_body;
                 }
 
@@ -373,12 +369,6 @@ function patchFetchApiToSubstituteTokenPlaceholder(params: {
                 })();
 
                 if (!shouldInspectBody) {
-                    // `request.body` is a ReadableStream, which can only be sent with
-                    // `duplex: "half"` (and not at all in Firefox). The caller opted into
-                    // streaming only if it set `duplex`. Anything else (a Blob or File upload,
-                    // an ArrayBuffer, a Request built from one) is buffered and sent as-is,
-                    // keeping its Content-Length.
-                    body = duplex !== undefined ? request.body : await request.blob();
                     break handle_body;
                 }
 
@@ -387,14 +377,8 @@ function patchFetchApiToSubstituteTokenPlaceholder(params: {
 
                 if (nextBodyText !== bodyText) {
                     didSubstitute = true;
+                    body = nextBodyText;
                 }
-
-                body = nextBodyText;
-            }
-
-            if (body instanceof FormData) {
-                // Let the browser generate the multipart boundary for FormData bodies.
-                headers.delete("content-type");
             }
 
             block_authed_request_to_unauthorized_hostnames: {
@@ -420,6 +404,19 @@ function patchFetchApiToSubstituteTokenPlaceholder(params: {
                         "`trustedExternalResourceServers`."
                     ].join(" ")
                 );
+            }
+
+            if (url !== request.url && body === undefined && request.body !== null) {
+                // A Request's URL cannot be changed while retaining its internal body source.
+                // Reuse the caller's body when available, including explicit streams. For a
+                // prebuilt Request without a body override, buffering is limited to this URL
+                // rewrite fallback. Request.duplex cannot identify the original body type.
+                body = init?.body ?? (await request.blob());
+            }
+
+            if (body instanceof FormData) {
+                // Let the browser generate the multipart boundary for FormData bodies.
+                headers.delete("content-type");
             }
 
             const nextInit: RequestInit = {
@@ -458,10 +455,10 @@ function patchFetchApiToSubstituteTokenPlaceholder(params: {
                     nextInit.activateAfter = activateAfter;
                 }
 
-                return fetchLater_actual(url, nextInit);
+                return fetchLater_actual(url === request.url ? request : url, nextInit);
             }
 
-            return fetch_actual(url, nextInit);
+            return fetch_actual(url === request.url ? request : url, nextInit);
         };
 
         return fn;

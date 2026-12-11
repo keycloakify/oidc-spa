@@ -16,6 +16,28 @@ const startTime = Date.now();
 const projectDirPath = pathJoin(__dirname, "..");
 const distDirPath_root = pathJoin(projectDirPath, "dist");
 const cacheDirPath = pathJoin(__dirname, "..", "node_modules", ".cache", "scripts");
+const srcDirPath = pathJoin(projectDirPath, "src");
+const packageJson = JSON.parse(fs.readFileSync(pathJoin(projectDirPath, "package.json"), "utf8")) as {
+    version: string;
+    sideEffects: string[];
+    exports: Record<string, { types?: string; module: string; import: string; default: string }>;
+};
+
+// Follow the actual export targets: ESM-only entries use an .mjs fallback,
+// while dual-format entries fall back to CommonJS in dist/.
+const runtimeExportPaths = Array.from(
+    new Set(Object.values(packageJson.exports).flatMap(entry => [entry.import, entry.default]))
+);
+
+for (const [name, entry] of Object.entries(packageJson.exports)) {
+    assert(entry.module === entry.import, `Inconsistent ESM targets for ${name}`);
+    assert(entry.import.startsWith("./dist/esm/") && entry.import.endsWith(".mjs"));
+    assert(
+        entry.default === entry.import ||
+            entry.default === entry.import.replace("/esm/", "/").replace(/\.mjs$/, ".js"),
+        `Invalid fallback target for ${name}`
+    );
+}
 
 if (!fs.existsSync(cacheDirPath)) {
     fs.mkdirSync(cacheDirPath, { recursive: true });
@@ -82,6 +104,8 @@ for (const targetFormat of ["cjs", "esm"] as const) {
                     ...tsconfig,
                     compilerOptions: {
                         ...tsconfig.compilerOptions,
+                        rootDir: srcDirPath,
+                        tsBuildInfoFile: pathJoin(distDirPath, "tsconfig.tsbuildinfo"),
                         module: (() => {
                             switch (targetFormat) {
                                 case "cjs":
@@ -92,23 +116,24 @@ for (const targetFormat of ["cjs", "esm"] as const) {
                         })(),
                         outDir: distDirPath
                     },
-                    include: [pathJoin(projectDirPath, "src")],
-                    exclude: (() => {
-                        switch (targetFormat) {
-                            case "cjs":
-                                return [
-                                    "angular.ts",
-                                    "tanstack-start",
-                                    pathJoin("tools", "inferIsViteDev.ts"),
-                                    pathJoin("tools", "getThisCodebaseRootDirPath_esm.ts"),
-                                    "vite-plugin",
-                                    "nuxt-spa",
-                                    pathJoin("vendor", "build-runtime")
-                                ];
-                            case "esm":
-                                return [];
-                        }
-                    })().map(relativePath => pathJoin(projectDirPath, "src", relativePath))
+                    // Compile exported entrypoints and their dependencies only. Ambient
+                    // declarations (including virtual modules) must still be available.
+                    files: runtimeExportPaths
+                        .filter(exportPath =>
+                            targetFormat === "esm"
+                                ? exportPath.endsWith(".mjs")
+                                : exportPath.endsWith(".js")
+                        )
+                        .map(exportPath =>
+                            pathJoin(
+                                srcDirPath,
+                                exportPath
+                                    .replace(/^\.\/dist\/(esm\/)?/, "")
+                                    .replace(/\.(mjs|js)$/, ".ts")
+                            )
+                        ),
+                    include: [pathJoin(srcDirPath, "**", "*.d.ts")],
+                    exclude: []
                 },
                 null,
                 2
@@ -121,9 +146,7 @@ for (const targetFormat of ["cjs", "esm"] as const) {
     fs.rmSync(pathJoin(distDirPath, "tsconfig.tsbuildinfo"));
 
     {
-        const version: string = JSON.parse(
-            fs.readFileSync(pathJoin(process.cwd(), "package.json")).toString("utf8")
-        ).version;
+        const { version } = packageJson;
 
         assert(typeof version === "string");
 
@@ -216,6 +239,32 @@ for (const targetFormat of ["cjs", "esm"] as const) {
                             return;
                         }
 
+                        if (pathBasename(filePath) === "crypto.js") {
+                            fs.writeFileSync(
+                                pathJoin(vendorDirPath, "crypto.LICENSE.txt"),
+                                ["curves", "hashes"]
+                                    .map(name => {
+                                        const dependencyDir = pathJoin(
+                                            projectDirPath,
+                                            "node_modules",
+                                            "@noble",
+                                            name
+                                        );
+                                        const { version } = JSON.parse(
+                                            fs.readFileSync(
+                                                pathJoin(dependencyDir, "package.json"),
+                                                "utf8"
+                                            )
+                                        );
+                                        return `@noble/${name}@${version}\n\n${fs.readFileSync(
+                                            pathJoin(dependencyDir, "LICENSE"),
+                                            "utf8"
+                                        )}`;
+                                    })
+                                    .join("\n\n")
+                            );
+                        }
+
                         esm_bundle: {
                             if (targetFormat !== "esm") {
                                 break esm_bundle;
@@ -254,7 +303,10 @@ for (const targetFormat of ["cjs", "esm"] as const) {
 
                             const webpackConfigJsFilePath = pathJoin(cacheDirPath, "webpack.config.js");
                             const webpackOutputDirPath = pathJoin(cacheDirPath, "webpack_output");
-                            const webpackOutputFilePath = pathJoin(webpackOutputDirPath, "index.js");
+                            const webpackOutputFilePath = pathJoin(
+                                webpackOutputDirPath,
+                                pathBasename(filePath)
+                            );
 
                             fs.writeFileSync(
                                 webpackConfigJsFilePath,
@@ -321,12 +373,16 @@ for (const targetFormat of ["cjs", "esm"] as const) {
                             );
 
                             fs.readdirSync(webpackOutputDirPath)
-                                .filter(fileBasename => !fileBasename.endsWith(".txt"))
                                 .map(fileBasename => pathJoin(webpackOutputDirPath, fileBasename))
                                 .forEach(bundleFilePath => {
-                                    assert(bundleFilePath.endsWith(".js"));
+                                    assert(
+                                        bundleFilePath.endsWith(".js") || bundleFilePath.endsWith(".txt")
+                                    );
 
-                                    if (pathBasename(bundleFilePath) === "index.js") {
+                                    if (
+                                        pathBasename(bundleFilePath) ===
+                                        pathBasename(webpackOutputFilePath)
+                                    ) {
                                         fs.renameSync(webpackOutputFilePath, filePath);
                                     } else {
                                         const bundleFileBasename = pathBasename(bundleFilePath);
@@ -410,6 +466,7 @@ for (const targetFormat of ["cjs", "esm"] as const) {
         return JSON.stringify(o, null, 4);
     })();
 
+    // Rebase package paths, including exports and sideEffects, to the published dist root.
     modifiedPackageJsonContent = modifiedPackageJsonContent
         .replace(/"dist\//g, '"')
         .replace(/"\.\/dist\//g, '"./')
@@ -462,6 +519,34 @@ if (preBuildDistWithOnlyVendorDirPath !== undefined) {
         srcDirPath: preBuildDistWithOnlyVendorDirPath,
         destDirPath: distDirPath_root
     });
+}
+
+// Check the packaged contract after all transformations and cache restores.
+for (const [name, entry] of Object.entries(packageJson.exports)) {
+    for (const exportPath of Object.values(entry)) {
+        assert(fs.existsSync(pathJoin(projectDirPath, exportPath)), `Missing ${name}: ${exportPath}`);
+    }
+
+    const declarationPath = entry.import.replace(/\.mjs$/, ".d.ts");
+    assert(fs.existsSync(pathJoin(projectDirPath, declarationPath)), `Missing types for ${name}`);
+
+    if (entry.default !== entry.import) {
+        assert(
+            fs.existsSync(pathJoin(projectDirPath, entry.default.replace(/\.js$/, ".d.ts"))),
+            `Missing CommonJS types for ${name}`
+        );
+        continue;
+    }
+
+    const cjsPath = entry.import.replace("/esm/", "/").replace(/\.mjs$/, ".js");
+    assert(!fs.existsSync(pathJoin(projectDirPath, cjsPath)), `Unexpected CommonJS build for ${name}`);
+}
+
+for (const sideEffectPath of packageJson.sideEffects) {
+    assert(
+        fs.existsSync(pathJoin(projectDirPath, sideEffectPath)),
+        `Missing side effect: ${sideEffectPath}`
+    );
 }
 
 console.log(`✓ built in ${((Date.now() - startTime) / 1000).toFixed(2)}s`);
