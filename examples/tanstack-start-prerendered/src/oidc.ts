@@ -80,8 +80,6 @@ export const { useOidc, getOidc, enforceLogin, oidcFnMiddleware, oidcRequestMidd
 
         return user;
     })
-    // See: https://docs.oidc-spa.dev/features/auto-login#tanstack-start
-    //.withAutoLogin()
     .withRuntimeConfigs(async ({ process }) => {
         switch (process.env["OIDC_PROVIDER"]) {
             case "mock":

@@ -50,8 +50,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
 
         return user;
     })
-    // See: https://docs.oidc-spa.dev/features/auto-login#react-spa
-    //.withAutoLogin()
     .withRuntimeConfigs(async () => {
         switch (import.meta.env.VITE_OIDC_PROVIDER) {
             case "mock":
