@@ -5,7 +5,7 @@ import { readExpirationTimeInJwt } from "../tools/readExpirationTimeInJwt";
 import { decodeJwt } from "../tools/decodeJwt";
 import type { OidcTokens, IdTokenClaims } from "./types";
 import { INFINITY_TIME } from "../tools/INFINITY_TIME";
-import { createGetServerDateNow, type ParamsOfCreateGetServerDateNow } from "../tools/getServerDateNow";
+import { createGetServerDateNow } from "../tools/getServerDateNow";
 import type { Exports_DPoP, Exports_tokenSubstitution } from "./createOidc";
 
 export function createOidcClientTsUserToTokens(params: {
@@ -100,10 +100,10 @@ export function createOidcClientTsUserToTokens(params: {
             return id_token_iat * 1000;
         })();
 
-        const paramsOfCreateGetServerDateNow: ParamsOfCreateGetServerDateNow = {
+        const getServerDateNow = createGetServerDateNow({
             issuedAtTime_local: oidcClientTsUser.__oidc_spa_localTimeWhenTokenIssued,
             issuedAtTime
-        };
+        });
 
         const tokens_common: OidcTokens.Common = {
             accessToken,
@@ -143,7 +143,7 @@ export function createOidcClientTsUserToTokens(params: {
             idToken,
             idTokenClaims,
             issuedAtTime,
-            getServerDateNow: createGetServerDateNow(paramsOfCreateGetServerDateNow)
+            getServerDateNow
         };
 
         const tokens: OidcTokens =
@@ -213,7 +213,7 @@ export function createOidcClientTsUserToTokens(params: {
             exports_DPoP.registerAccessTokenForDPoP({
                 configId,
                 accessToken: tokens.accessToken,
-                paramsOfCreateGetServerDateNow
+                getServerDateNow
             });
         }
 

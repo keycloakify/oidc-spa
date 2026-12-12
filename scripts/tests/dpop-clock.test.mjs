@@ -1,0 +1,442 @@
+import assert from "node:assert/strict";
+import { webcrypto } from "node:crypto";
+import { createRequire } from "node:module";
+import { fileURLToPath } from "node:url";
+import { runInNewContext } from "node:vm";
+import { test } from "node:test";
+import { build } from "esbuild";
+
+// Keep core initialization, token conversion, DPoP stores and interceptors real.
+// Only the authorization exchange and browser activity source are simulated.
+const stubs = {
+    "./earlyInit_prModuleCreateOidc": `
+        export const prModuleCreateOidc = Promise.resolve({
+            registerExports_DPoP: exports => { fixture.dpop = exports; }
+        });
+    `,
+    "../vendor/frontend/oidc-client-ts": `
+        export class UserManager {
+            constructor(settings) { this.settings = settings; }
+            async signinRedirectCallback() {
+                if (this.settings.dpop) {
+                    const keys = await window.crypto.subtle.generateKey(
+                        { name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]
+                    );
+                    await this.settings.dpop.store.set(this.settings.client_id, { keys });
+                    fixture.lastKeys = keys;
+                    fixture.beforeExchange?.();
+                    if (!fixture.skipExchange) {
+                        await window.fetch("https://auth.test/token", {
+                            method: "POST",
+                            headers: { DPoP: "generateDPoPProof(" + JSON.stringify({
+                                url: "https://auth.test/token", httpMethod: "POST", keyPair: keys
+                            }) + ")" }
+                        });
+                    }
+                }
+                return fixture.issueTokens(this.settings);
+            }
+        }
+        export class WebStorageStateStore {}
+        export class InMemoryWebStorage {}
+    `,
+    "./loginSilent": `
+        export const createLoginSilent = () => ({
+            loginSilent: async () => ({
+                outcome: "got auth response from iframe",
+                authResponse: { state: "fixture-state", code: "fixture-code" }
+            })
+        });
+    `,
+    "./evtIsUserActive": `
+        export const createEvtIsUserActive = () => ({
+            subscribe: () => ({ unsubscribe() {} })
+        });
+    `
+};
+
+const { outputFiles } = await build({
+    stdin: {
+        contents: `
+            export { createOidc, registerExports_earlyInit, registerExports_DPoP } from "./src/core/createOidc";
+            export { DPoP } from "./src/core/earlyInit_DPoP";
+            export { setHomeUrlAndValidRedirectUri } from "./src/core/earlyInit_homeUrlAndValidRedirectUri";
+        `,
+        resolveDir: fileURLToPath(new URL("../../", import.meta.url))
+    },
+    bundle: true,
+    platform: "node",
+    format: "cjs",
+    write: false,
+    plugins: [
+        {
+            name: "dpop-clock-fixture",
+            setup(build) {
+                build.onResolve({ filter: /.*/ }, ({ path }) =>
+                    Object.hasOwn(stubs, path) ? { path, namespace: "fixture" } : undefined
+                );
+                build.onLoad({ filter: /.*/, namespace: "fixture" }, ({ path }) => ({
+                    contents: stubs[path]
+                }));
+            }
+        }
+    ]
+});
+
+const flush = async () => {
+    for (let i = 0; i < 80; i++) await Promise.resolve();
+};
+const epoch = 1_700_000_000_000;
+const encodeJwt = claims => `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.signature`;
+const readProof = proof => JSON.parse(Buffer.from(proof.split(".")[1], "base64url"));
+
+function storage() {
+    const values = new Map();
+    return {
+        getItem: key => values.get(key) ?? null,
+        setItem: (key, value) => values.set(key, value),
+        removeItem: key => values.delete(key)
+    };
+}
+
+async function load(options = {}) {
+    let mono = 0;
+    let skew = 120_000;
+    let timerId = 0;
+    const timers = new Map();
+    const listeners = new Set();
+    const heads = [];
+    const exchanges = [];
+    const resources = [];
+    const navigator = { onLine: options.online ?? true };
+    const localNow = () => epoch + mono + skew;
+    const serverNow = () => epoch + mono;
+    const appNow = () => serverNow() + 10_000;
+    const setTimeout = (callback, delay = 0) => {
+        const id = ++timerId;
+        timers.set(id, { callback, at: mono + delay });
+        return id;
+    };
+    const clearTimeout = id => timers.delete(id);
+    class Clock extends Date {
+        static now() {
+            return localNow();
+        }
+    }
+    class XMLHttpRequest {
+        open() {}
+        setRequestHeader() {}
+        send() {}
+    }
+    const response = (headers = {}, status = 200) =>
+        new Response(null, {
+            status,
+            headers: { Date: new Date(appNow()).toUTCString(), ...headers }
+        });
+    const fixture = {
+        skipExchange: options.skipExchange,
+        beforeExchange: options.beforeExchange && (() => options.beforeExchange(browser)),
+        issueTokens: settings => {
+            const iat = Math.floor(serverNow() / 1000);
+            return {
+                access_token: encodeJwt({ iat, exp: iat + 3600 }),
+                id_token: encodeJwt({ sub: "user", sid: "session", iat, exp: iat + 3600 }),
+                refresh_token: "opaque-refresh-token",
+                scope: settings.scope,
+                token_type: settings.dpop ? "DPoP" : "Bearer",
+                __oidc_spa_localTimeWhenTokenIssued: localNow(),
+                __oidc_spa_tokenResponse: { expires_in: 3600 }
+            };
+        }
+    };
+    const location = new URL("https://app.test/app/route");
+    const document = { cookie: "", addEventListener() {}, removeEventListener() {} };
+    const window = {
+        location,
+        document,
+        crypto: webcrypto,
+        setTimeout,
+        clearTimeout,
+        addEventListener: (type, callback) => {
+            if (type === "online") listeners.add(callback);
+        },
+        removeEventListener: (type, callback) => {
+            if (type === "online") listeners.delete(callback);
+        },
+        fetch: async (input, init) => {
+            const request = new Request(input, init);
+            if (request.method === "HEAD") {
+                heads.push(request);
+                return options.head ? options.head(browser, request) : response();
+            }
+            if (request.url === "https://auth.test/token") {
+                exchanges.push(readProof(request.headers.get("DPoP")));
+                return new Response(null);
+            }
+            assert.equal(request.url, "https://api.test/todos");
+            resources.push(readProof(request.headers.get("DPoP")));
+            return new Response(null);
+        }
+    };
+    const module = { exports: {} };
+    const browser = {
+        heads,
+        exchanges,
+        resources,
+        fixture,
+        window,
+        response,
+        localNow,
+        serverNow,
+        appNow,
+        setSkew: value => {
+            skew = value;
+        },
+        elapse: ms => {
+            mono += ms;
+        },
+        setOnline: () => {
+            navigator.onLine = true;
+            for (const listener of [...listeners]) listener();
+        },
+        advance: async ms => {
+            const target = mono + ms;
+            await flush();
+            while (true) {
+                const next = [...timers.entries()]
+                    .filter(([, timer]) => timer.at <= target)
+                    .sort((a, b) => a[1].at - b[1].at)[0];
+                if (next === undefined) break;
+                const [id, timer] = next;
+                timers.delete(id);
+                mono = timer.at;
+                timer.callback();
+                await flush();
+            }
+            mono = target;
+        }
+    };
+    runInNewContext(outputFiles[0].text, {
+        module,
+        require: createRequire(import.meta.url),
+        console,
+        fixture,
+        window,
+        location,
+        document,
+        navigator,
+        crypto: webcrypto,
+        XMLHttpRequest,
+        URL,
+        URLSearchParams,
+        Uint8Array,
+        TextEncoder,
+        Request,
+        Response,
+        Headers,
+        AbortController,
+        DOMException,
+        atob,
+        btoa,
+        Date: Clock,
+        performance: { now: () => mono },
+        setTimeout,
+        clearTimeout,
+        fetch: (...args) => window.fetch(...args),
+        localStorage: storage(),
+        sessionStorage: storage(),
+        BroadcastChannel: class {
+            postMessage() {}
+        }
+    });
+    const api = module.exports;
+    api.setHomeUrlAndValidRedirectUri({ BASE_URL: "/app/", redirectUriPath: "/" });
+    api.registerExports_earlyInit({
+        shouldLoadApp: true,
+        enableRoutingCookie: false,
+        getRedirectAuthResponse: () => ({ authResponse: undefined })
+    });
+    api.DPoP({ mode: "auto" }).enableDPoP();
+    await flush();
+    const original = fixture.dpop;
+    api.registerExports_DPoP({
+        ...original,
+        createDPoPStore: params => original.createDPoPStore({ ...params, implementation: "in memory" })
+    });
+    browser.create = overrides =>
+        api.createOidc({
+            issuerUri: "https://auth.test",
+            clientId: "app",
+            sessionRestorationMethod: "iframe",
+            __oidcProviderMetadata: {
+                authorization_endpoint: "https://auth.test/authorize",
+                dpop_signing_alg_values_supported: ["ES256"]
+            },
+            ...overrides
+        });
+    return browser;
+}
+
+test("the first proof uses app time, then token-derived time takes precedence", async () => {
+    const browser = await load();
+    const oidc = await browser.create();
+    assert.equal(browser.heads.length, 1);
+    const head = browser.heads[0];
+    assert.equal(head.url, "https://app.test/app/");
+    assert.equal(head.mode, "same-origin");
+    assert.equal(head.cache, "no-store");
+    assert.equal(head.credentials, "omit");
+    assert.equal(browser.exchanges[0].iat, Math.floor(browser.appNow() / 1000));
+    const pendingToken = oidc.getAccessToken();
+    await browser.advance(0);
+    await browser.window.fetch("https://api.test/todos", {
+        headers: { Authorization: `Bearer ${await pendingToken}` }
+    });
+    assert.equal(browser.resources[0].iat, Math.floor(browser.serverNow() / 1000));
+});
+
+test("multiple clients share one app-clock request", async () => {
+    const browser = await load();
+    await browser.create();
+    await browser.create({ clientId: "another-client" });
+    assert.equal(browser.heads.length, 1);
+    assert.equal(browser.exchanges.length, 2);
+});
+
+test("DPoP-disabled or unsupported clients do not request the app clock", async () => {
+    for (const overrides of [
+        { disableDPoP: true },
+        { __oidcProviderMetadata: { authorization_endpoint: "https://auth.test/authorize" } }
+    ]) {
+        const browser = await load();
+        await browser.create(overrides);
+        assert.equal(browser.heads.length, 0);
+    }
+});
+
+for (const [name, head] of [
+    ["missing Date", () => new Response(null)],
+    ["invalid Date", browser => browser.response({ Date: "invalid" })],
+    ["invalid Age", browser => browser.response({ Age: "-1" })],
+    ["overflowing Age", browser => browser.response({ Age: "9999999999999999999999999999" })],
+    ["failed HTTP response", browser => browser.response({}, 405)],
+    [
+        "network failure",
+        () => {
+            throw new Error("offline");
+        }
+    ]
+]) {
+    test(`${name} falls back to local time without preventing initialization`, async () => {
+        const browser = await load({ head });
+        const oidc = await browser.create();
+        assert.equal(oidc.isUserLoggedIn, true);
+        assert.equal(browser.exchanges[0].iat, Math.floor(browser.localNow() / 1000));
+    });
+}
+
+test("a CDN Age header compensates for an older Date", async () => {
+    const browser = await load({
+        head: browser =>
+            browser.response({ Date: new Date(browser.appNow() - 600_000).toUTCString(), Age: "600" })
+    });
+    await browser.create();
+    assert.equal(browser.exchanges[0].iat, Math.floor(browser.appNow() / 1000));
+});
+
+test("a hanging HEAD request is aborted after two seconds and initialization continues", async () => {
+    const browser = await load({
+        head: (_browser, request) =>
+            new Promise((resolve, reject) => {
+                request.signal.addEventListener("abort", () => reject(request.signal.reason), {
+                    once: true
+                });
+            })
+    });
+    const pending = browser.create();
+    await flush();
+    assert.equal(browser.exchanges.length, 0);
+    await browser.advance(2_000);
+    const oidc = await pending;
+    assert.equal(oidc.isUserLoggedIn, true);
+    assert.equal(browser.heads[0].signal.aborted, true);
+    assert.equal(browser.exchanges[0].iat, Math.floor(browser.localNow() / 1000));
+});
+
+test("an offline startup waits for connectivity before measuring app time", async () => {
+    const browser = await load({ online: false });
+    const pending = browser.create();
+    await flush();
+    assert.equal(browser.heads.length, 0);
+    browser.setOnline();
+    await pending;
+    assert.equal(browser.heads.length, 1);
+});
+
+for (const when of ["during the request", "after the request"]) {
+    test(`a local clock correction ${when} does not corrupt the first proof`, async () => {
+        const browser = await load(
+            when === "during the request"
+                ? {
+                      head: browser => {
+                          browser.setSkew(0);
+                          browser.elapse(100);
+                          return browser.response();
+                      }
+                  }
+                : { beforeExchange: browser => browser.setSkew(0) }
+        );
+        await browser.create();
+        assert.equal(browser.exchanges[0].iat, Math.floor(browser.appNow() / 1000));
+    });
+}
+
+test("existing token time does not wait for a pending app-clock request", async () => {
+    const browser = await load({ skipExchange: true, head: () => new Promise(() => {}) });
+    const oidc = await browser.create();
+    const pendingToken = oidc.getAccessToken();
+    await browser.advance(0);
+    await browser.window.fetch("https://api.test/todos", {
+        headers: { Authorization: `Bearer ${await pendingToken}` }
+    });
+    assert.equal(browser.resources[0].iat, Math.floor(browser.serverNow() / 1000));
+    await browser.window.fetch("https://auth.test/token", {
+        method: "POST",
+        headers: {
+            DPoP: `generateDPoPProof(${JSON.stringify({
+                url: "https://auth.test/token",
+                httpMethod: "POST",
+                keyPair: browser.fixture.lastKeys
+            })})`
+        }
+    });
+    assert.equal(browser.exchanges[0].iat, Math.floor(browser.serverNow() / 1000));
+});
+
+test("a rejected app-clock registration resolves to local time", async () => {
+    const browser = await load({ skipExchange: true });
+    browser.fixture.dpop.registerGetAppServerDateNow({
+        prGetAppServerDateNow: Promise.reject(new Error("unavailable"))
+    });
+    const store = browser.fixture.dpop.createDPoPStore({
+        implementation: "in memory",
+        configId: "manual",
+        clientId: "manual"
+    });
+    const keys = await webcrypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, false, [
+        "sign",
+        "verify"
+    ]);
+    await store.set("manual", { keys });
+    await browser.window.fetch("https://auth.test/token", {
+        method: "POST",
+        headers: {
+            DPoP: `generateDPoPProof(${JSON.stringify({
+                url: "https://auth.test/token",
+                httpMethod: "POST",
+                keyPair: keys
+            })})`
+        }
+    });
+    assert.equal(browser.exchanges[0].iat, Math.floor(browser.localNow() / 1000));
+});

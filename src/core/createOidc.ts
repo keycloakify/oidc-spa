@@ -40,6 +40,7 @@ import {
 } from "./ongoingLoginOrRefreshProcesses";
 import { createGetIsNewBrowserSession } from "./isNewBrowserSession";
 import { getIsOnline } from "../tools/getIsOnline";
+import { createGetAppServerDateNow } from "../tools/createGetAppServerDateNow";
 import { isNetworkError } from "../tools/isNetworkError";
 import { isKeycloak } from "../keycloak-utils/isKeycloak";
 import { INFINITY_TIME } from "../tools/INFINITY_TIME";
@@ -54,7 +55,6 @@ import { ensureNonBlankPaint } from "../tools/ensureNonBlankPaint";
 import { setRoutingCookie, clearRoutingCookie } from "./RoutingCookie";
 import { loadWebCryptoFallback, hasLoadedWebCryptoFallback } from "../tools/loadWebCryptoFallback";
 import type { Evt } from "../tools/Evt";
-import type { ParamsOfCreateGetServerDateNow } from "../tools/getServerDateNow";
 import { SESSION_STORAGE_GLOBAL_PREFIX } from "../tools/lazySessionStorage";
 import { createGetUser } from "./createGetUser";
 import { fnv1aHashToHex } from "../tools/fnv1aHashToHex";
@@ -84,7 +84,8 @@ const globalContext = {
                 next: (params: { secondsLeft: number | undefined }) => void
             ) => void;
         }[]
-    >([])
+    >([]),
+    has_exports_DPoP_registerGetAppServerDateNow_beenCalled: id<boolean>(false)
 };
 
 export type Exports_earlyInit = Exports_earlyInit.ShouldNotLoadApp | Exports_earlyInit.ShouldLoadApp;
@@ -137,7 +138,10 @@ export type Exports_DPoP = {
     registerAccessTokenForDPoP: (params: {
         configId: string;
         accessToken: string;
-        paramsOfCreateGetServerDateNow: ParamsOfCreateGetServerDateNow;
+        getServerDateNow: () => number;
+    }) => void;
+    registerGetAppServerDateNow: (params: {
+        prGetAppServerDateNow: Promise<(() => number) | undefined>;
     }) => void;
 };
 
@@ -556,6 +560,16 @@ export async function createOidc_nonMemoized<User>(params: {
 
         return isSupported;
     })();
+
+    if (shouldEnableDPoP && !globalContext.has_exports_DPoP_registerGetAppServerDateNow_beenCalled) {
+        assert(exports_DPoP !== undefined, "304294");
+
+        exports_DPoP.registerGetAppServerDateNow({
+            prGetAppServerDateNow: createGetAppServerDateNow({ urlToSendHeadRequestTo: homeUrl })
+        });
+
+        globalContext.has_exports_DPoP_registerGetAppServerDateNow_beenCalled = true;
+    }
 
     const canUseIframe = (() => {
         switch (sessionRestorationMethod) {

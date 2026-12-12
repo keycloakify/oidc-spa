@@ -1,6 +1,5 @@
 import { assert } from "../tools/tsafe/assert";
 import { generateES256DPoPProof } from "../tools/generateES256DPoPProof";
-import { createGetServerDateNow, type ParamsOfCreateGetServerDateNow } from "../tools/getServerDateNow";
 import { prModuleCreateOidc } from "./earlyInit_prModuleCreateOidc";
 
 type DPoPState = import("./createOidc").Exports_DPoP.DPoPState;
@@ -176,18 +175,34 @@ const exports_createDPoPStore: import("./createOidc").Exports_DPoP["createDPoPSt
     };
 };
 
+let resolve_prGetAppServerDateNow: (getAppServerDateNow: (() => number) | undefined) => void;
+
+const prGetAppServerDateNow = new Promise<(() => number) | undefined>(resolve => {
+    resolve_prGetAppServerDateNow = resolve;
+});
+
+function registerGetAppServerDateNow(params: {
+    prGetAppServerDateNow: Promise<(() => number) | undefined>;
+}): void {
+    const { prGetAppServerDateNow } = params;
+
+    prGetAppServerDateNow.then(resolve_prGetAppServerDateNow, () =>
+        resolve_prGetAppServerDateNow(undefined)
+    );
+}
+
 const accessTokenConfigIdEntries: {
     configId: string;
     accessToken: string;
-    paramsOfCreateGetServerDateNow: ParamsOfCreateGetServerDateNow;
+    getServerDateNow: () => number;
 }[] = [];
 
 function registerAccessTokenForDPoP(params: {
     configId: string;
     accessToken: string;
-    paramsOfCreateGetServerDateNow: ParamsOfCreateGetServerDateNow;
+    getServerDateNow: () => number;
 }) {
-    const { configId, accessToken, paramsOfCreateGetServerDateNow } = params;
+    const { configId, accessToken, getServerDateNow } = params;
 
     for (const entry of accessTokenConfigIdEntries) {
         if (entry.configId !== configId) {
@@ -208,7 +223,7 @@ function registerAccessTokenForDPoP(params: {
     const entry_new: (typeof accessTokenConfigIdEntries)[number] = {
         configId,
         accessToken,
-        paramsOfCreateGetServerDateNow
+        getServerDateNow
     };
 
     accessTokenConfigIdEntries.push(entry_new);
@@ -266,7 +281,7 @@ function generateMaterialToUpgradeBearerRequestToDPoP(params: {
         };
     }
 
-    const { configId, paramsOfCreateGetServerDateNow } = entry;
+    const { configId, getServerDateNow } = entry;
 
     const prKeyPair = (async () => {
         const dpopState = await getDpopState_assertPresent({ configId });
@@ -287,7 +302,7 @@ function generateMaterialToUpgradeBearerRequestToDPoP(params: {
             accessToken,
             httpMethod,
             nonce: nonceEntries.find(entry => entry.origin === origin)?.nonce,
-            getServerDateNow: createGetServerDateNow(paramsOfCreateGetServerDateNow)
+            getServerDateNow
         });
 
     return {
@@ -576,22 +591,38 @@ function registerInterceptors() {
 
                 const dpopState = await getDpopState_assertPresent({ configId });
 
-                const { paramsOfCreateGetServerDateNow } =
-                    accessTokenConfigIdEntries
-                        .filter(entry => entry.configId === configId)
-                        .reverse()
-                        .find(() => true) ?? {};
-
                 const dpopProof = await generateES256DPoPProof({
                     keyPair: dpopState.keys,
                     url,
                     accessToken,
                     httpMethod,
                     nonce,
-                    getServerDateNow:
-                        paramsOfCreateGetServerDateNow === undefined
-                            ? () => Date.now()
-                            : createGetServerDateNow(paramsOfCreateGetServerDateNow)
+                    getServerDateNow: await (async () => {
+                        use_oidc_server_time: {
+                            const { getServerDateNow } =
+                                accessTokenConfigIdEntries
+                                    .filter(entry => entry.configId === configId)
+                                    .reverse()
+                                    .find(() => true) ?? {};
+
+                            if (getServerDateNow === undefined) {
+                                break use_oidc_server_time;
+                            }
+                            return getServerDateNow;
+                        }
+
+                        use_app_server_time: {
+                            const getAppServerDateNow = await prGetAppServerDateNow;
+
+                            if (getAppServerDateNow === undefined) {
+                                break use_app_server_time;
+                            }
+
+                            return getAppServerDateNow;
+                        }
+
+                        return () => Date.now();
+                    })()
                 });
 
                 if (init.headers instanceof Headers) {
@@ -827,7 +858,8 @@ export function DPoP(params: { mode: "auto" | "enforced" }) {
             registerExports_DPoP({
                 isEnforced: mode === "enforced",
                 createDPoPStore: exports_createDPoPStore,
-                registerAccessTokenForDPoP
+                registerAccessTokenForDPoP,
+                registerGetAppServerDateNow
             });
         });
     };
