@@ -23,7 +23,7 @@
     ],
     "functions": {
         "api/index.js": {
-            "includeFiles": [".env"]
+            "includeFiles": ".env"
         }
     }
 }
