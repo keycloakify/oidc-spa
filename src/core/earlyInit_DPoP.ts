@@ -204,6 +204,20 @@ function registerAccessTokenForDPoP(params: {
 }) {
     const { configId, accessToken, getServerDateNow } = params;
 
+    update_get_server_date_now: {
+        const entry = accessTokenConfigIdEntries.find(
+            entry => entry.configId === configId && entry.accessToken === accessToken
+        );
+
+        if (entry == undefined) {
+            break update_get_server_date_now;
+        }
+
+        entry.getServerDateNow = getServerDateNow;
+
+        return;
+    }
+
     for (const entry of accessTokenConfigIdEntries) {
         if (entry.configId !== configId) {
             continue;

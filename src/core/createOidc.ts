@@ -850,6 +850,20 @@ export async function createOidc_nonMemoized<User>(params: {
             });
         }
 
+        {
+            const { isOnline } = getIsOnline();
+
+            if (!isOnline) {
+                log?.(
+                    [
+                        "The browser is not currently online so we proceed with initialization",
+                        "without trying to restore the session."
+                    ].join(" ")
+                );
+                return undefined;
+            }
+        }
+
         let errorAuthResponse_fromForegroundRedirect:
             | { error: string; error_description: string | undefined }
             | undefined = undefined;
@@ -1075,20 +1089,6 @@ export async function createOidc_nonMemoized<User>(params: {
             if (persistedAuthState === "explicitly logged out") {
                 log?.("Skipping session restoration completely, the user is explicitly logged out.");
                 break silent_login_if_possible_and_auto_login;
-            }
-
-            {
-                const { isOnline } = getIsOnline();
-
-                if (!isOnline) {
-                    log?.(
-                        [
-                            "The browser is not currently online so we proceed with initialization",
-                            "assuming the user isn't authenticated"
-                        ].join(" ")
-                    );
-                    break silent_login_if_possible_and_auto_login;
-                }
             }
 
             let oidcClientTsUser: OidcClientTsUser | undefined = undefined;
@@ -1368,11 +1368,13 @@ export async function createOidc_nonMemoized<User>(params: {
         configId,
         exports_DPoP: shouldEnableDPoP ? exports_DPoP : undefined,
         exports_tokenSubstitution,
+        validRedirectUri,
         log
     });
 
-    let currentTokens = oidcClientTsUserToTokens({
-        oidcClientTsUser: resultOfLoginProcess.oidcClientTsUser
+    let currentTokens = await oidcClientTsUserToTokens({
+        oidcClientTsUser: resultOfLoginProcess.oidcClientTsUser,
+        currentGetServerDateNow: undefined
     });
 
     const onTokenChanges = new Set<(tokens: OidcTokens) => void>();
@@ -1603,8 +1605,9 @@ export async function createOidc_nonMemoized<User>(params: {
                     break;
             }
 
-            currentTokens = oidcClientTsUserToTokens({
-                oidcClientTsUser
+            currentTokens = await oidcClientTsUserToTokens({
+                oidcClientTsUser,
+                currentGetServerDateNow: currentTokens.getServerDateNow
             });
 
             if (getPersistedAuthState({ configId }) !== undefined) {
@@ -2051,12 +2054,7 @@ export async function createOidc_nonMemoized<User>(params: {
     });
 
     if (resultOfLoginProcess.isRestoredFromSessionStorage) {
-        const { isOnline, prOnline } = getIsOnline();
-        if (isOnline) {
-            await oidc_loggedIn.getTokens();
-        } else {
-            prOnline.then(() => oidc_loggedIn.getTokens());
-        }
+        await oidc_loggedIn.getTokens();
     }
 
     {
@@ -2096,11 +2094,27 @@ export async function createOidc_nonMemoized<User>(params: {
         let timer: ReturnType<typeof setTimeout> | undefined = undefined;
 
         const scheduleCheck = () => {
-            timer = setTimeout(() => {
+            timer = setTimeout(async () => {
                 const currentClockOffset = getClockOffset();
 
                 if (Math.abs(currentClockOffset - referenceClockOffset) > DRIFT_THRESHOLD_MS) {
                     log?.("Renewing token now as local time might have shifted");
+
+                    const getAppServerDateNow = await createGetAppServerDateNow({
+                        urlToSendHeadRequestTo: validRedirectUri
+                    });
+                    currentTokens.getServerDateNow = getAppServerDateNow ?? (() => Date.now());
+
+                    if (shouldEnableDPoP) {
+                        assert(exports_DPoP !== undefined, "32932");
+
+                        exports_DPoP.registerAccessTokenForDPoP({
+                            configId,
+                            accessToken: currentTokens.accessToken,
+                            getServerDateNow: currentTokens.getServerDateNow
+                        });
+                    }
+
                     oidc_loggedIn.renewTokens();
                     return;
                 }

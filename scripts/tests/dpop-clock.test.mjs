@@ -61,6 +61,8 @@ const { outputFiles } = await build({
             export { createOidc, registerExports_earlyInit, registerExports_DPoP } from "./src/core/createOidc";
             export { DPoP } from "./src/core/earlyInit_DPoP";
             export { setHomeUrlAndValidRedirectUri } from "./src/core/earlyInit_homeUrlAndValidRedirectUri";
+            export { createGetAppServerDateNow } from "./src/tools/createGetAppServerDateNow";
+            export { createOidcClientTsUserToTokens } from "./src/core/oidcClientTsUserToTokens";
         `,
         resolveDir: fileURLToPath(new URL("../../", import.meta.url))
     },
@@ -101,6 +103,7 @@ function storage() {
 
 async function load(options = {}) {
     let mono = 0;
+    let sleepMs = 0;
     let skew = 120_000;
     let timerId = 0;
     const timers = new Map();
@@ -109,8 +112,8 @@ async function load(options = {}) {
     const exchanges = [];
     const resources = [];
     const navigator = { onLine: options.online ?? true };
-    const localNow = () => epoch + mono + skew;
-    const serverNow = () => epoch + mono;
+    const localNow = () => epoch + mono + sleepMs + skew;
+    const serverNow = () => epoch + mono + sleepMs;
     const appNow = () => serverNow() + 10_000;
     const setTimeout = (callback, delay = 0) => {
         const id = ++timerId;
@@ -195,6 +198,9 @@ async function load(options = {}) {
         elapse: ms => {
             mono += ms;
         },
+        sleep: ms => {
+            sleepMs += ms;
+        },
         setOnline: () => {
             navigator.onLine = true;
             for (const listener of [...listeners]) listener();
@@ -250,6 +256,18 @@ async function load(options = {}) {
         }
     });
     const api = module.exports;
+    browser.convertTokens = params =>
+        api
+            .createOidcClientTsUserToTokens({
+                configId: "test",
+                exports_DPoP: undefined,
+                exports_tokenSubstitution: undefined,
+                validRedirectUri: "https://app.test/app/",
+                log: undefined
+            })
+            .oidcClientTsUserToTokens(params);
+    browser.createGetAppServerDateNow = () =>
+        api.createGetAppServerDateNow({ urlToSendHeadRequestTo: "https://app.test/app/" });
     api.setHomeUrlAndValidRedirectUri({ BASE_URL: "/app/", redirectUriPath: "/" });
     api.registerExports_earlyInit({
         shouldLoadApp: true,
@@ -276,6 +294,98 @@ async function load(options = {}) {
         });
     return browser;
 }
+
+test("opaque-token lifetimes use server time while preserving the measured request age", async () => {
+    const browser = await load();
+    const user = browser.fixture.issueTokens({ scope: "openid" });
+    user.access_token = "opaque_access_token";
+    user.__oidc_spa_localTimeWhenTokenIssued -= 250;
+    user.__oidc_spa_tokenResponse = { expires_in: 300, refresh_expires_in: 1_800 };
+
+    const tokens = await browser.convertTokens({
+        oidcClientTsUser: user,
+        currentGetServerDateNow: browser.serverNow
+    });
+
+    const issuedAt = browser.serverNow() - 250;
+    assert.equal(tokens.getServerDateNow(), browser.serverNow());
+    assert.equal(tokens.issuedAtTime, issuedAt);
+    assert.equal(tokens.accessTokenExpirationTime, issuedAt + 300_000);
+    assert.equal(tokens.refreshTokenExpirationTime, issuedAt + 1_800_000);
+    assert.equal(browser.heads.length, 0);
+});
+
+test("restoring opaque tokens without a previous clock has a usable local fallback", async () => {
+    const browser = await load();
+    const user = browser.fixture.issueTokens({ scope: "openid" });
+    user.access_token = "opaque_access_token";
+    user.__oidc_spa_tokenResponse = { expires_in: 300 };
+
+    const tokens = await browser.convertTokens({
+        oidcClientTsUser: user,
+        currentGetServerDateNow: undefined
+    });
+
+    assert.equal(tokens.getServerDateNow(), browser.localNow());
+    assert.equal(tokens.issuedAtTime, user.__oidc_spa_localTimeWhenTokenIssued);
+    assert.equal(tokens.accessTokenExpirationTime, tokens.issuedAtTime + 300_000);
+});
+
+test("opaque tokens with uncertain timing remeasure instead of reusing the previous clock", async () => {
+    const browser = await load();
+    const user = browser.fixture.issueTokens({ scope: "openid" });
+    user.access_token = "opaque_access_token";
+    user.__oidc_spa_localTimeWhenTokenIssued = null;
+    user.__oidc_spa_tokenResponse = { expires_in: 300, refresh_expires_in: 1_800 };
+
+    const tokens = await browser.convertTokens({
+        oidcClientTsUser: user,
+        currentGetServerDateNow: () => browser.serverNow() - 120_000
+    });
+
+    const measuredNow = browser.appNow() + 500;
+    assert.equal(browser.heads.length, 1);
+    assert.equal(tokens.getServerDateNow(), measuredNow);
+    assert.equal(tokens.issuedAtTime, measuredNow);
+    assert.equal(tokens.accessTokenExpirationTime, measuredNow + 300_000);
+    assert.equal(tokens.refreshTokenExpirationTime, measuredNow + 1_800_000);
+    browser.sleep(120_000);
+    assert.equal(tokens.getServerDateNow(), measuredNow + 120_000);
+});
+
+test("failed timing recovery preserves opaque tokens and uses local time consistently", async () => {
+    const browser = await load({ head: () => new Response(null) });
+    const user = browser.fixture.issueTokens({ scope: "openid" });
+    user.access_token = "opaque_access_token";
+    user.__oidc_spa_localTimeWhenTokenIssued = null;
+    user.__oidc_spa_tokenResponse = { expires_in: 300 };
+
+    const tokens = await browser.convertTokens({
+        oidcClientTsUser: user,
+        currentGetServerDateNow: () => browser.serverNow() - 120_000
+    });
+
+    assert.equal(tokens.accessToken, user.access_token);
+    assert.equal(tokens.getServerDateNow(), browser.localNow());
+    assert.equal(tokens.issuedAtTime, browser.localNow());
+    assert.equal(tokens.accessTokenExpirationTime, browser.localNow() + 300_000);
+    assert.equal(browser.heads.length, 1);
+});
+
+test("a fresh access-token timestamp supersedes a retained ID token during restoration", async () => {
+    const browser = await load();
+    const user = browser.fixture.issueTokens({ scope: "openid" });
+    user.id_token = encodeJwt({ sub: "user", iat: (epoch - 600_000) / 1_000 });
+
+    const tokens = await browser.convertTokens({
+        oidcClientTsUser: user,
+        currentGetServerDateNow: undefined
+    });
+
+    assert.equal(tokens.getServerDateNow(), browser.serverNow());
+    assert.equal(tokens.issuedAtTime, browser.serverNow());
+    assert.equal(browser.heads.length, 0);
+});
 
 test("the first proof uses app time, then token-derived time takes precedence", async () => {
     const browser = await load();
@@ -344,7 +454,7 @@ test("a CDN Age header compensates for an older Date", async () => {
     assert.equal(browser.exchanges[0].iat, Math.floor(browser.appNow() / 1000));
 });
 
-test("a hanging HEAD request is aborted after two seconds and initialization continues", async () => {
+test("a hanging HEAD request is aborted after three seconds and initialization continues", async () => {
     const browser = await load({
         head: (_browser, request) =>
             new Promise((resolve, reject) => {
@@ -356,40 +466,69 @@ test("a hanging HEAD request is aborted after two seconds and initialization con
     const pending = browser.create();
     await flush();
     assert.equal(browser.exchanges.length, 0);
-    await browser.advance(2_000);
+    await browser.advance(3_000);
     const oidc = await pending;
     assert.equal(oidc.isUserLoggedIn, true);
     assert.equal(browser.heads[0].signal.aborted, true);
     assert.equal(browser.exchanges[0].iat, Math.floor(browser.localNow() / 1000));
 });
 
-test("an offline startup waits for connectivity before measuring app time", async () => {
+test("an offline startup completes without restoring the session", async () => {
     const browser = await load({ online: false });
-    const pending = browser.create();
-    await flush();
+    const oidc = await browser.create();
+    assert.equal(oidc.isUserLoggedIn, false);
+    assert.equal(browser.exchanges.length, 0);
     assert.equal(browser.heads.length, 0);
-    browser.setOnline();
-    await pending;
-    assert.equal(browser.heads.length, 1);
 });
 
-for (const when of ["during the request", "after the request"]) {
-    test(`a local clock correction ${when} does not corrupt the first proof`, async () => {
-        const browser = await load(
-            when === "during the request"
-                ? {
-                      head: browser => {
-                          browser.setSkew(0);
-                          browser.elapse(100);
-                          return browser.response();
-                      }
-                  }
-                : { beforeExchange: browser => browser.setSkew(0) }
-        );
-        await browser.create();
-        assert.equal(browser.exchanges[0].iat, Math.floor(browser.appNow() / 1000));
+test("the three-second probe timeout includes waiting for connectivity", async () => {
+    const browser = await load({ online: false });
+    const pending = browser.createGetAppServerDateNow();
+    await browser.advance(3_000);
+    assert.equal(await pending, undefined);
+    assert.equal(browser.heads.length, 0);
+    browser.setOnline();
+    await flush();
+    assert.equal(browser.heads.length, 0);
+});
+
+test("going online does not restart the probe timeout", async () => {
+    const browser = await load({
+        online: false,
+        head: (_browser, request) =>
+            new Promise((resolve, reject) => {
+                request.signal.addEventListener("abort", () => reject(request.signal.reason), {
+                    once: true
+                });
+            })
     });
-}
+    const pending = browser.createGetAppServerDateNow();
+    await browser.advance(2_000);
+    browser.setOnline();
+    await flush();
+    assert.equal(browser.heads.length, 1);
+    await browser.advance(1_000);
+    assert.equal(await pending, undefined);
+    assert.equal(browser.heads[0].signal.aborted, true);
+});
+
+test("a local clock correction during the request does not corrupt the first proof", async () => {
+    const browser = await load({
+        head: browser => {
+            browser.setSkew(0);
+            browser.elapse(100);
+            return browser.response();
+        }
+    });
+    await browser.create();
+    assert.equal(browser.exchanges[0].iat, Math.floor(browser.appNow() / 1000));
+});
+
+test("the first-proof clock advances across sleep when performance.now pauses", async () => {
+    const browser = await load({ beforeExchange: browser => browser.sleep(120_000) });
+    await browser.create();
+    assert.equal(browser.exchanges[0].iat, Math.floor(browser.appNow() / 1000));
+});
 
 test("existing token time does not wait for a pending app-clock request", async () => {
     const browser = await load({ skipExchange: true, head: () => new Promise(() => {}) });

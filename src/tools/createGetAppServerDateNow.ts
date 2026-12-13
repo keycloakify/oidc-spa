@@ -5,17 +5,28 @@ export async function createGetAppServerDateNow(params: {
 }): Promise<(() => number) | undefined> {
     const { urlToSendHeadRequestTo } = params;
 
-    const { isOnline, prOnline } = getIsOnline();
-
-    if (!isOnline) {
-        await prOnline;
-    }
-
     const TIMEOUT_MS = 3_000;
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
 
     try {
+        const { isOnline, prOnline } = getIsOnline();
+
+        if (!isOnline) {
+            const doContinue = await Promise.race([
+                prOnline.then(() => true),
+                new Promise<false>(resolve =>
+                    controller.signal.addEventListener("abort", () => {
+                        resolve(false);
+                    })
+                )
+            ]);
+
+            if (!doContinue) {
+                return undefined;
+            }
+        }
+
         const requestStartedAt = performance.now();
         const response = await fetch(urlToSendHeadRequestTo, {
             method: "HEAD",
@@ -50,12 +61,15 @@ export async function createGetAppServerDateNow(params: {
             return undefined;
         }
 
-        // HTTP dates have second precision. Estimate server time at the request midpoint,
-        // then advance with the monotonic clock so local clock corrections don't affect it.
+        // HTTP dates have second precision. Estimate server time at the request midpoint.
         const serverTimeAtMidpoint = date + ageMs + 500;
         const midpoint = (requestStartedAt + responseReceivedAt) / 2;
 
-        return () => serverTimeAtMidpoint + performance.now() - midpoint;
+        // Advance with wall time so the estimate continues across system sleep.
+        const serverTimeNow = serverTimeAtMidpoint + performance.now() - midpoint;
+        const serverClockOffset = serverTimeNow - Date.now();
+
+        return () => Date.now() + serverClockOffset;
     } catch {
         return undefined;
     } finally {
