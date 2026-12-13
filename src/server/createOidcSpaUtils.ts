@@ -20,6 +20,13 @@ import { z } from "../vendor/server/zod";
 import { Evt, throttleTime } from "../vendor/server/evt";
 import { decodeJwt } from "../tools/decodeJwt";
 
+// Match Keycloak's defaults: 10 seconds of proof lifetime plus 15 seconds of clock skew.
+// https://github.com/keycloak/keycloak/blob/26.8.2/services/src/main/java/org/keycloak/services/util/DPoPUtil.java#L98-L99
+const DPOP_MAX_AGE_SECONDS = 25;
+const DPOP_MAX_FUTURE_SKEW_SECONDS = 15;
+// Cover the full acceptance window, including timestamp rounding.
+const DPOP_REPLAY_RETENTION_MS = (DPOP_MAX_AGE_SECONDS + DPOP_MAX_FUTURE_SKEW_SECONDS + 1) * 1_000;
+
 export function createOidcSpaUtils<DecodedAccessToken extends Record<string, unknown>>(params: {
     decodedAccessTokenSchema: ZodSchemaLike<DecodedAccessToken_RFC9068, DecodedAccessToken> | undefined;
 }): OidcSpaUtils<DecodedAccessToken> {
@@ -102,13 +109,13 @@ export function createOidcSpaUtils<DecodedAccessToken extends Record<string, unk
 
         const evtDpopProofAdded = Evt.create<void>();
 
-        evtDpopProofAdded.pipe(throttleTime(40_000)).attach(async () => {
+        evtDpopProofAdded.pipe(throttleTime(DPOP_REPLAY_RETENTION_MS)).attach(async () => {
             await Promise.resolve();
 
             const now = Date.now();
 
             for (const [dpopProofId, timeSeen] of timeSeenByDpopProofId) {
-                if (now - timeSeen > 40_000) {
+                if (now - timeSeen > DPOP_REPLAY_RETENTION_MS) {
                     timeSeenByDpopProofId.delete(dpopProofId);
                 } else {
                     // NOTE: All entries added after are more recent.
@@ -542,10 +549,8 @@ export function createOidcSpaUtils<DecodedAccessToken extends Record<string, unk
                     }
 
                     const now = Math.floor(Date.now() / 1000);
-                    const maxAgeSeconds = 40;
-                    const maxFutureSkewSeconds = 3;
 
-                    if (iat - now > maxFutureSkewSeconds) {
+                    if (iat - now > DPOP_MAX_FUTURE_SKEW_SECONDS) {
                         return id<ValidateAndDecodeAccessToken.ReturnType.Errored>({
                             isSuccess: false,
                             errorCause: "validation error",
@@ -553,7 +558,7 @@ export function createOidcSpaUtils<DecodedAccessToken extends Record<string, unk
                         });
                     }
 
-                    if (now - iat > maxAgeSeconds) {
+                    if (now - iat > DPOP_MAX_AGE_SECONDS) {
                         return id<ValidateAndDecodeAccessToken.ReturnType.Errored>({
                             isSuccess: false,
                             errorCause: "validation error",

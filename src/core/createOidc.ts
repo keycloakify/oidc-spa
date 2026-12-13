@@ -40,6 +40,7 @@ import {
 } from "./ongoingLoginOrRefreshProcesses";
 import { createGetIsNewBrowserSession } from "./isNewBrowserSession";
 import { getIsOnline } from "../tools/getIsOnline";
+import { createGetAppServerDateNow } from "../tools/createGetAppServerDateNow";
 import { isNetworkError } from "../tools/isNetworkError";
 import { isKeycloak } from "../keycloak/isKeycloak";
 import { INFINITY_TIME } from "../tools/INFINITY_TIME";
@@ -63,7 +64,6 @@ import {
     hasLoadWebcryptoLinerShimBeenCalled
 } from "../tools/loadWebcryptoLinerShim";
 import type { Evt } from "../tools/Evt";
-import type { ParamsOfCreateGetServerDateNow } from "../tools/getServerDateNow";
 import { SESSION_STORAGE_GLOBAL_PREFIX } from "../tools/lazySessionStorage";
 
 // NOTE: Replaced at build time
@@ -272,7 +272,8 @@ const globalContext = {
     hasLogoutBeenCalled: id<boolean>(false),
     dExports_earlyInit: new Deferred<Exports_earlyInit>(),
     dExports_tokenSubstitution: new Deferred<Exports_tokenSubstitution>(),
-    dExports_DPoP: new Deferred<Exports_DPoP>()
+    dExports_DPoP: new Deferred<Exports_DPoP>(),
+    hasRegisteredAppServerClock: false
 };
 
 export type Exports_earlyInit =
@@ -321,7 +322,10 @@ export type Exports_DPoP = {
     registerAccessTokenForDPoP: (params: {
         configId: string;
         accessToken: string;
-        paramsOfCreateGetServerDateNow: ParamsOfCreateGetServerDateNow;
+        getServerDateNow: () => number;
+    }) => void;
+    registerGetAppServerDateNow: (params: {
+        prGetAppServerDateNow: Promise<(() => number) | undefined>;
     }) => void;
 };
 
@@ -608,6 +612,16 @@ export async function createOidc_nonMemoized<
 
         return isSupported;
     })();
+
+    if (shouldEnableDPoP && !globalContext.hasRegisteredAppServerClock) {
+        assert(exports_DPoP !== undefined, "304294");
+        exports_DPoP.registerGetAppServerDateNow({
+            prGetAppServerDateNow: createGetAppServerDateNow({
+                urlToSendHeadRequestTo: homeUrlAndRedirectUri
+            })
+        });
+        globalContext.hasRegisteredAppServerClock = true;
+    }
 
     const canUseIframe = (() => {
         switch (sessionRestorationMethod) {
@@ -1874,7 +1888,8 @@ export async function createOidc_nonMemoized<
 
                 currentTokens = oidcClientTsUserToTokens({
                     oidcClientTsUser,
-                    decodedIdToken_previous: currentTokens.decodedIdToken
+                    decodedIdToken_previous: currentTokens.decodedIdToken,
+                    currentGetServerDateNow: currentTokens.getServerDateNow
                 });
 
                 if (getPersistedAuthState({ configId }) !== undefined) {
@@ -2052,11 +2067,23 @@ export async function createOidc_nonMemoized<
         let timer: ReturnType<typeof setTimeout> | undefined = undefined;
 
         const scheduleCheck = () => {
-            timer = setTimeout(() => {
+            timer = setTimeout(async () => {
                 const currentClockOffset = getClockOffset();
 
                 if (Math.abs(currentClockOffset - referenceClockOffset) > DRIFT_THRESHOLD_MS) {
                     log?.("Renewing token now as local time might have shifted");
+                    const getAppServerDateNow = await createGetAppServerDateNow({
+                        urlToSendHeadRequestTo: homeUrlAndRedirectUri
+                    });
+                    currentTokens.getServerDateNow = getAppServerDateNow ?? (() => Date.now());
+                    if (shouldEnableDPoP) {
+                        assert(exports_DPoP !== undefined, "32932");
+                        exports_DPoP.registerAccessTokenForDPoP({
+                            configId,
+                            accessToken: currentTokens.accessToken,
+                            getServerDateNow: currentTokens.getServerDateNow
+                        });
+                    }
                     oidc_loggedIn.renewTokens();
                     return;
                 }

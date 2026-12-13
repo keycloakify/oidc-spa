@@ -5,7 +5,7 @@ import { readExpirationTimeInJwt } from "../tools/readExpirationTimeInJwt";
 import { decodeJwt } from "../tools/decodeJwt";
 import type { Oidc } from "./Oidc";
 import { INFINITY_TIME } from "../tools/INFINITY_TIME";
-import { createGetServerDateNow, type ParamsOfCreateGetServerDateNow } from "../tools/getServerDateNow";
+import { createGetServerDateNow } from "../tools/getServerDateNow";
 import type { Exports_DPoP, Exports_tokenSubstitution } from "./createOidc";
 
 export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<string, unknown>>(params: {
@@ -32,8 +32,9 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
     function oidcClientTsUserToTokens(params: {
         oidcClientTsUser: OidcClientTsUser;
         decodedIdToken_previous: DecodedIdToken | undefined;
+        currentGetServerDateNow?: () => number;
     }): Oidc.Tokens<DecodedIdToken> {
-        const { oidcClientTsUser, decodedIdToken_previous } = params;
+        const { oidcClientTsUser, decodedIdToken_previous, currentGetServerDateNow } = params;
 
         const isFirstInit = decodedIdToken_previous === undefined;
 
@@ -87,12 +88,17 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
             return decodedIdToken;
         })();
 
-        const issuedAtTime = (() => {
+        const issuedAtTime_fromToken = (() => {
             let id_token_iat = (() => {
                 let iat: number | undefined;
 
                 try {
-                    const iat_claimValue = toNumber(decodedIdToken_original.iat);
+                    // A refresh response may retain the original ID token instead of issuing a new one.
+                    const claims =
+                        oidcClientTsUser.__oidc_spa_tokenResponse["id_token"] === undefined
+                            ? decodeJwt<Record<string, unknown>>(accessToken)
+                            : decodedIdToken_original;
+                    const iat_claimValue = toNumber(claims.iat);
                     iat = iat_claimValue;
                 } catch {
                     iat = undefined;
@@ -106,7 +112,7 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
             })();
 
             if (id_token_iat === undefined) {
-                return oidcClientTsUser.__oidc_spa_localTimeWhenTokenIssued;
+                return undefined;
             }
 
             correct_entra_builtin_skew: {
@@ -148,10 +154,17 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
             return id_token_iat * 1000;
         })();
 
-        const paramsOfCreateGetServerDateNow: ParamsOfCreateGetServerDateNow = {
-            issuedAtTime_local: oidcClientTsUser.__oidc_spa_localTimeWhenTokenIssued,
-            issuedAtTime
-        };
+        const getServerDateNow =
+            issuedAtTime_fromToken === undefined
+                ? currentGetServerDateNow ?? (() => Date.now())
+                : createGetServerDateNow({
+                      issuedAtTime_local: oidcClientTsUser.__oidc_spa_localTimeWhenTokenIssued,
+                      issuedAtTime: issuedAtTime_fromToken
+                  });
+        // Relative lifetimes must start in the same server clock used to check expiration.
+        const issuedAtTime =
+            issuedAtTime_fromToken ??
+            getServerDateNow() - (Date.now() - oidcClientTsUser.__oidc_spa_localTimeWhenTokenIssued);
 
         const tokens_common: Oidc.Tokens.Common<DecodedIdToken> = {
             ...(__unsafe_useIdTokenAsAccessToken
@@ -212,7 +225,7 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
             decodedIdToken,
             decodedIdToken_original,
             issuedAtTime,
-            getServerDateNow: createGetServerDateNow(paramsOfCreateGetServerDateNow)
+            getServerDateNow
         };
 
         const tokens: Oidc.Tokens<DecodedIdToken> =
@@ -282,7 +295,7 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
             exports_DPoP.registerAccessTokenForDPoP({
                 configId,
                 accessToken: tokens.accessToken,
-                paramsOfCreateGetServerDateNow
+                getServerDateNow
             });
         }
 
