@@ -514,7 +514,7 @@ export function transformAuthorizationUrl_internal(params: {
     return authorizationUrl_transformed;
 }
 
-export function getAuthorizationAudienceAndResourceParamsValues(params: {
+export function getAuthorizationParamsForConfigId(params: {
     oidcProviderMetadata: Pick<OidcProviderMetadata, "authorization_endpoint">;
     clientId: string;
     validRedirectUri: string;
@@ -530,6 +530,7 @@ export function getAuthorizationAudienceAndResourceParamsValues(params: {
 }): {
     audience: string[] | undefined;
     resource: string[] | undefined;
+    claims: string[] | undefined;
 } {
     const {
         oidcProviderMetadata,
@@ -586,10 +587,11 @@ export function getAuthorizationAudienceAndResourceParamsValues(params: {
         setStateDataAuthorizationParams: undefined
     });
 
-    const { audience, resource } = getAllSearchParams(authorizationUrl_probe_transformed);
+    const { audience, resource, claims } = getAllSearchParams(authorizationUrl_probe_transformed);
 
     return {
         audience,
-        resource
+        resource,
+        claims
     };
 }

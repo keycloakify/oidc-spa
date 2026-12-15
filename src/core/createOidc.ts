@@ -31,7 +31,7 @@ import { getAreSameSite } from "../tools/sameSite";
 import {
     createLoginOrStartAuthorization,
     getPrSafelyRestoredFromBfCacheAfterLoginBackNavigationOrInitializationError,
-    getAuthorizationAudienceAndResourceParamsValues
+    getAuthorizationParamsForConfigId
 } from "./loginOrStartAuthorization";
 import { createLazySessionStorage } from "../tools/lazySessionStorage";
 import {
@@ -287,7 +287,7 @@ export async function createOidc<User = undefined>(
                     return undefined;
                 }
 
-                const { audience, resource } = getAuthorizationAudienceAndResourceParamsValues({
+                const { audience, resource, claims } = getAuthorizationParamsForConfigId({
                     oidcProviderMetadata,
                     clientId,
                     validRedirectUri,
@@ -296,10 +296,6 @@ export async function createOidc<User = undefined>(
                     transformAuthorizationUrl_paramOfCreateOidc: params.transformAuthorizationUrl,
                     getAuthorizationParams_paramsOfCreateOidc: getAuthorizationParams
                 });
-
-                if (audience === undefined && resource === undefined) {
-                    return undefined;
-                }
 
                 const toPretty = (v: string[] | undefined) => {
                     if (v === undefined) {
@@ -313,7 +309,8 @@ export async function createOidc<User = undefined>(
 
                 const authorizationParams = noUndefined({
                     audience: toPretty(audience),
-                    resource: toPretty(resource)
+                    resource: toPretty(resource),
+                    claims: toPretty(claims)
                 });
 
                 if (Object.keys(authorizationParams).length === 0) {
@@ -1815,19 +1812,7 @@ export async function createOidc_nonMemoized<User>(params: {
                 const returnToUrl = params_getTokens.returnToUrl ?? window.location.href;
 
                 if (!oidc.isUserLoggedIn) {
-                    throw_error: {
-                        if (oidc.initializationError === undefined) {
-                            break throw_error;
-                        }
-
-                        if (
-                            oidc.initializationError.authResponse !== undefined &&
-                            oidc.initializationError.authResponse.error ===
-                                "unmet_authentication_requirements"
-                        ) {
-                            break throw_error;
-                        }
-
+                    if (oidc.initializationError !== undefined) {
                         throw oidc.initializationError;
                     }
 

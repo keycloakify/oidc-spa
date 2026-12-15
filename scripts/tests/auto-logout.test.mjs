@@ -110,6 +110,8 @@ function load() {
         module,
         require: createRequire(import.meta.url),
         console,
+        AbortController,
+        fetch: async () => new Response(null),
         URL,
         URLSearchParams,
         Uint8Array,
@@ -227,6 +229,24 @@ test("requesting a token with different scopes does not start another logout rou
     const token = oidc.getAccessToken({ scopes: ["resource:vault"] });
     await browser.advance(0);
     assert.equal(await token, "token:openid resource:vault");
+    assert.equal(browser.activityListeners.size, 1);
+});
+
+test("step-up claims select a separate token set but share the logout routine", async () => {
+    const browser = load();
+    const oidc = await browser.create();
+    const claims = JSON.stringify({ id_token: { acr: { essential: true, values: ["eidas2"] } } });
+
+    const primary = oidc.getTokens();
+    const stepUp = oidc.getTokens({ authorizationParams: { claims } });
+    await browser.advance(0);
+    assert.notEqual(await stepUp, await primary);
+
+    const repeated = oidc.getTokens({ authorizationParams: { claims } });
+    const ordinary = oidc.getTokens();
+    await browser.advance(0);
+    assert.equal(await repeated, await stepUp);
+    assert.equal(await ordinary, await primary);
     assert.equal(browser.activityListeners.size, 1);
 });
 
