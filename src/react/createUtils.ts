@@ -876,11 +876,33 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                 window.location.href.replace(/\/$/, "") === returnToUrl.replace(/\/$/, "");
 
             if (!ctx.isUserLoggedIn) {
-                await ctx.oidc.login({
-                    returnToUrl,
-                    doesCurrentHrefEnforceLogin: isUrlAlreadyReplaced
-                });
-                assert(false, "333203");
+                // Back from login can restore the public page from bfcache with React Router
+                // still awaiting login(). Replaying the current history entry cancels that
+                // navigation without letting the protected loader run or reloading the page.
+                const onPageShow = (event: PageTransitionEvent) => {
+                    if (!event.persisted) {
+                        return;
+                    }
+                    window.removeEventListener("pageshow", onPageShow);
+                    window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
+                };
+                if (
+                    loaderContext_discriminated.routingLibrary === "React Router" &&
+                    !isUrlAlreadyReplaced
+                ) {
+                    const { signal } = loaderContext_discriminated.loaderContext.request;
+                    window.addEventListener("pageshow", onPageShow, { signal });
+                }
+
+                try {
+                    await ctx.oidc.login({
+                        returnToUrl,
+                        doesCurrentHrefEnforceLogin: isUrlAlreadyReplaced
+                    });
+                    assert(false, "333203");
+                } finally {
+                    window.removeEventListener("pageshow", onPageShow);
+                }
             }
 
             set_returnToUrl_getTokens: {

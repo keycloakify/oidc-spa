@@ -1,5 +1,6 @@
 :root {
     color-scheme: dark;
+    scrollbar-gutter: stable;
     --background: #0c0a09;
     --surface: #191716;
     --border: #302b29;
@@ -136,6 +137,40 @@ label {
 .app-header nav a[aria-current="page"] {
     color: #fafaf9;
     background: var(--surface);
+}
+/* React Router marks the destination NavLink as pending while its loaders run. */
+.app-header nav a.pending {
+    color: var(--accent);
+    background: color-mix(in srgb, currentColor 8%, transparent);
+}
+.app-header nav a.pending::after {
+    content: "";
+    position: fixed;
+    inset: 0 0 auto;
+    z-index: 1;
+    height: 2px;
+    pointer-events: none;
+    background: currentColor;
+    transition: opacity 100ms 150ms;
+}
+@starting-style {
+    .app-header nav a.pending::after {
+        opacity: 0;
+    }
+}
+@media (prefers-reduced-motion: no-preference) {
+    .app-header nav a.pending::after {
+        transform-origin: left;
+        animation: navigation-progress 1.4s ease-in-out infinite alternate;
+    }
+    @keyframes navigation-progress {
+        from {
+            transform: scaleX(0.3);
+        }
+        to {
+            transform: translateX(70%) scaleX(0.3);
+        }
+    }
 }
 .actions {
     display: flex;
@@ -284,6 +319,9 @@ main {
 }
 .todo-form label {
     grid-column: 1 / -1;
+}
+.todo-form button {
+    min-width: 6rem;
 }
 .empty-state {
     margin: 2rem 0;

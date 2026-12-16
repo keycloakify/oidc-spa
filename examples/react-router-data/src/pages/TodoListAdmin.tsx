@@ -43,7 +43,7 @@ function AccessDenied() {
 
 export function Component() {
     const usersTodos = useLoaderData<typeof loader>();
-    const isDeleting = useNavigation().state !== "idle";
+    const isDeleting = useNavigation().formMethod === "POST";
 
     return (
         <>

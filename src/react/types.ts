@@ -169,6 +169,7 @@ export namespace LoaderContext {
     export type ReactRouterLike = {
         request: {
             url: string;
+            signal?: AbortSignal;
         };
     };
 }

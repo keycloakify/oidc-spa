@@ -34,7 +34,7 @@ export async function action({ request }: Route.ActionArgs) {
 
 export default function TodoListPage({ loaderData: { todos }, actionData }: Route.ComponentProps) {
     const formRef = useRef<HTMLFormElement>(null);
-    const isSubmitting = useNavigation().state !== "idle";
+    const isSubmitting = useNavigation().formMethod === "POST";
 
     useEffect(() => {
         if (actionData?.success) formRef.current?.reset();

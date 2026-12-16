@@ -8,6 +8,12 @@ const oidc = useOidc();
 
 <template>
     <header class="app-header">
+        <NuxtLoadingIndicator
+            v-if="oidc.isUserLoggedIn"
+            color="var(--accent)"
+            :height="2"
+            :throttle="150"
+        />
         <div class="header-inner">
             <NuxtLink to="/" class="brand">My App</NuxtLink>
             <nav aria-label="Main navigation">

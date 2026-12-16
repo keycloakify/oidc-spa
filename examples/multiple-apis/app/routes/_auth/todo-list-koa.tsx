@@ -25,7 +25,7 @@ export default function TodoListKoa() {
     const todos = useLoaderData<typeof clientLoader>();
     const actionData = useActionData<typeof clientAction>();
     const formRef = useRef<HTMLFormElement>(null);
-    const isSubmitting = useNavigation().state !== "idle";
+    const isSubmitting = useNavigation().formMethod === "POST";
 
     useEffect(() => {
         if (actionData?.success) formRef.current?.reset();

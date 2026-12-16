@@ -23,7 +23,7 @@ export function Component() {
     const todos = useLoaderData<typeof loader>();
     const actionData = useActionData<typeof action>();
     const formRef = useRef<HTMLFormElement>(null);
-    const isSubmitting = useNavigation().state !== "idle";
+    const isSubmitting = useNavigation().formMethod === "POST";
 
     useEffect(() => {
         if (actionData?.success) formRef.current?.reset();

@@ -38,7 +38,7 @@ function AccessDenied() {
 
 export default function TodoListAdmin() {
     const usersTodos = useLoaderData<typeof clientLoader>();
-    const isDeleting = useNavigation().state !== "idle";
+    const isDeleting = useNavigation().formMethod === "POST";
 
     return (
         <>

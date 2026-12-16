@@ -506,3 +506,63 @@ test("HTTP creation and cleanup preserve the existing cookie attributes", () => 
         assert.doesNotMatch(value, /SameSite|Secure|Partitioned/);
     }
 });
+
+test("Back from login cancels the pending React Router navigation on bfcache restore", async t => {
+    const { createBrowserRouter } = await import("react-router");
+    const source = await bundle('export { oidcSpa } from "./src/react/oidcSpa";', {
+        "../core":
+            "export const createOidc = async () => ({ isUserLoggedIn: false, login: globalThis.login });"
+    });
+    const window = Object.assign(new EventTarget(), {
+        document: { createElement() {} },
+        location: new URL("https://app.test/"),
+        history: { state: { idx: 1, usr: { from: "home" } } }
+    });
+    const { oidcSpa } = load(source, {
+        process,
+        window,
+        navigator: {},
+        login: () => new Promise(() => {}),
+        PopStateEvent: class extends Event {
+            constructor(type, { state }) {
+                super(type);
+                this.state = state;
+            }
+        }
+    });
+    const { enforceLogin } = oidcSpa
+        .withUser(() => ({}))
+        .withRuntimeConfigs({ mode: "real", issuerUri: "https://auth.test", clientId: "app" })
+        .createUtils();
+    let protectedLoads = 0;
+    const router = createBrowserRouter(
+        [
+            { path: "/" },
+            {
+                path: "/todos",
+                middleware: [
+                    async (args, next) => {
+                        await enforceLogin(args);
+                        await next();
+                    }
+                ],
+                loader: () => ++protectedLoads
+            }
+        ],
+        { window, hydrationData: {} }
+    );
+    t.after(() => router.dispose());
+
+    for (let attempt = 0; attempt < 2; attempt++) {
+        void router.navigate("/todos");
+        await new Promise(resolve => setImmediate(resolve));
+        window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
+        assert.equal(router.state.navigation.location.pathname, "/todos");
+        window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(router.state.navigation.state, "idle");
+        assert.equal(router.state.location.pathname, "/");
+        assert.deepEqual(router.state.location.state, { from: "home" });
+        assert.equal(protectedLoads, 0);
+    }
+});
