@@ -1,6 +1,6 @@
 import type { OidcSpaVitePluginParams } from "./vite-plugin";
 import type { ResolvedConfig } from "vite";
-import type { PluginContext } from "rollup";
+import type { PluginContext, InputOption } from "rollup";
 import { promises as fs, readFileSync, existsSync } from "node:fs";
 import * as path from "node:path";
 import { assert } from "../tools/tsafe/assert";
@@ -45,12 +45,32 @@ export function createHandleClientEntrypoint(params: {
 
     function getClientEntrypointSource(params: {
         applicationEntrypointImportSpecifier: string;
+        // The application's home can differ from Vite's asset base.
+        BASE_URL?: string;
     }): string {
         const { applicationEntrypointImportSpecifier } = params;
-        const { browserRuntimeFreeze, tokenSubstitution, DPoP, sessionRestorationMethod } =
-            oidcSpaVitePluginParams ?? {};
+        const {
+            browserRuntimeFreeze,
+            tokenSubstitution,
+            DPoP,
+            enableRoutingCookie: enableRoutingCookie_params,
+            redirectUriPath
+        } = oidcSpaVitePluginParams ?? {};
+
+        const enableRoutingCookie = (() => {
+            if (enableRoutingCookie_params !== undefined) {
+                return enableRoutingCookie_params;
+            }
+
+            if (projectType === "tanstack-start") {
+                return true;
+            }
+
+            return undefined;
+        })();
 
         return [
+            // prettier-ignore
             `import { oidcEarlyInit } from "oidc-spa/entrypoint";`,
             // prettier-ignore
             !browserRuntimeFreeze ? "" : `import { browserRuntimeFreeze } from "oidc-spa/browser-runtime-freeze";`,
@@ -60,17 +80,19 @@ export function createHandleClientEntrypoint(params: {
             !tokenSubstitution ? "" : `import { tokenSubstitution } from "oidc-spa/token-substitution";`,
             `const { shouldLoadApp } = oidcEarlyInit({`,
             // prettier-ignore
-            `BASE_URL: ${(() => { switch (projectType) { case "nuxt": return "__NUXT__.config.app.baseURL"; default: return `"${resolvedConfig.base}"`; } })()},`,
-            // prettier-ignore
-            sessionRestorationMethod === undefined ? "" : `sessionRestorationMethod: "${sessionRestorationMethod}",`,
+            `BASE_URL: ${(() => { switch (projectType) { case "nuxt": return "__NUXT__.config.app.baseURL"; default: return JSON.stringify(params.BASE_URL ?? resolvedConfig.base); } })()},`,
             `securityDefenses: {`,
             // prettier-ignore
             !browserRuntimeFreeze ? "" : `...browserRuntimeFreeze(${paramsToJsLiteral(browserRuntimeFreeze)}),`,
             // prettier-ignore
             !DPoP ? "" : `...DPoP(${paramsToJsLiteral(DPoP)}),`,
             // prettier-ignore
-            !tokenSubstitution ? "" : `...tokenSubstitution(${paramsToJsLiteral_tokenSubstitution(tokenSubstitution)})`,
-            `}`,
+            !tokenSubstitution ? "" : `...tokenSubstitution(${paramsToJsLiteral_tokenSubstitution(tokenSubstitution)}),`,
+            `},`,
+            // prettier-ignore
+            enableRoutingCookie === undefined ? "" : `enableRoutingCookie: ${enableRoutingCookie ? "true" : "false"},`,
+            // prettier-ignore
+            redirectUriPath === undefined ? "" : `redirectUriPath: ${JSON.stringify(redirectUriPath)},`,
             `});`,
             ``,
             `if (shouldLoadApp) {`,
@@ -196,6 +218,11 @@ function resolveEntryForProject({
         }
 
         case "react-router-framework": {
+            const frameworkEntry = (
+                config as ResolvedConfig & {
+                    __reactRouterPluginContext?: { entryClientFilePath?: string };
+                }
+            ).__reactRouterPluginContext?.entryClientFilePath;
             const candidate = resolveCandidate({
                 root,
                 subDirectories: ["app"],
@@ -203,6 +230,7 @@ function resolveEntryForProject({
             });
 
             const entryPath =
+                frameworkEntry ??
                 candidate ??
                 resolvePackageFile("@react-router/dev", [
                     "dist",
@@ -223,31 +251,35 @@ function resolveEntryForProject({
         }
 
         case "nuxt": {
-            const rollupInput = config.build.rollupOptions?.input;
+            // With Vite's Environment API, Nuxt keeps the client input on its environment.
+            const build = (config.environments?.client?.build ?? config.build) as typeof config.build & {
+                rolldownOptions?: { input?: InputOption };
+            };
+            const input = build.rolldownOptions?.input ?? build.rollupOptions?.input;
 
             let entryPath: string;
 
-            if (typeof rollupInput === "string") {
-                entryPath = rollupInput;
-            } else if (Array.isArray(rollupInput)) {
-                assert(rollupInput.length > 0, "Nuxt rollupOptions.input array is empty");
-                entryPath = rollupInput[0];
-            } else if (rollupInput && typeof rollupInput === "object") {
-                const inputRecord = rollupInput;
+            if (typeof input === "string") {
+                entryPath = input;
+            } else if (Array.isArray(input)) {
+                assert(input.length > 0, "Nuxt client build input array is empty");
+                entryPath = input[0];
+            } else if (input && typeof input === "object") {
+                const inputRecord = input;
                 assert(
                     Object.keys(inputRecord).length > 0,
-                    "Nuxt rollupOptions.input object must contain at least one entry"
+                    "Nuxt client build input object must contain at least one entry"
                 );
                 entryPath = Object.values(inputRecord)[0];
             } else {
                 throw new Error(
                     "Could not resolve Nuxt entry point from Vite config. " +
-                        "rollupOptions.input is undefined or has an unexpected type."
+                        "The client build input is undefined or has an unexpected type."
                 );
             }
 
             // Ensure entryPath is absolute before normalizing.
-            // Nuxt's rollupOptions.input can be relative, but Vite resolves IDs to absolute paths.
+            // Nuxt's build input can be relative, but Vite resolves IDs to absolute paths.
             const absoluteEntryPath = path.isAbsolute(entryPath)
                 ? entryPath
                 : path.resolve(root, entryPath);

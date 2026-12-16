@@ -1,0 +1,54 @@
+{
+    "name": "oidc-spa_multiple-apis-example",
+    "description": "Multiple APIs:One [React Router](https://reactrouter.com/) SPA requests a separate access token for each of six todo APIs. See how to target each API with [Keycloak](https://www.keycloak.org/), [Auth0](https://auth0.com/) or [Microsoft Entra ID](https://learn.microsoft.com/entra/identity-platform/). Compare how [Express](https://expressjs.com/), [Koa](https://koajs.com/), [Fastify](https://fastify.dev/), [Hono](https://hono.dev/), [NestJS](https://nestjs.com/) and [tRPC](https://trpc.io/) validate the token audience with `oidc-spa/server`. (14) highlight:app/oidc.ts",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "concurrently --kill-others \"react-router dev\" \"tsx watch server/index.ts --api-only\"",
+        "build:client": "react-router build",
+        "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/index.mjs",
+        "build": "npm run build:client && npm run build:server",
+        "typecheck": "react-router typegen && tsc --noEmit",
+        "start": "node dist/server/index.mjs"
+    },
+    "dependencies": {
+        "@koa/bodyparser": "6.1.0",
+        "@koa/router": "15.7.1",
+        "@nestjs/common": "12.6.3",
+        "@nestjs/core": "12.6.3",
+        "@nestjs/platform-node": "12.6.3",
+        "@trpc/client": "11.32.2",
+        "@trpc/server": "11.32.2",
+        "@upstash/redis": "1.41.1",
+        "dotenv": "18.0.10",
+        "express": "5.3.0",
+        "fastify": "5.12.9",
+        "hono": "5.0.2",
+        "koa": "3.3.0",
+        "oidc-spa": "next",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "react-router": "8.5.3",
+        "reflect-metadata": "0.2.2",
+        "rxjs": "7.8.2",
+        "srvx": "1.0.8",
+        "zod": "4.6.7"
+    },
+    "devDependencies": {
+        "@react-router/dev": "8.5.3",
+        "@react-router/fs-routes": "8.5.3",
+        "@types/express": "5.0.6",
+        "@types/koa": "3.0.6",
+        "@types/node": "26.6.11",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "concurrently": "10.0.7",
+        "esbuild": "0.28.2",
+        "tsx": "4.23.15",
+        "typescript": "7.0.2",
+        "vite": "8.4.0"
+    },
+    "engines": {
+        "node": ">=22.22.0"
+    }
+}

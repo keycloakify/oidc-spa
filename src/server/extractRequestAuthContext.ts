@@ -2,11 +2,30 @@ import { assert, type Equals, objectFromEntries, id, isAmong } from "../vendor/s
 import type { IncomingMessage } from "node:http";
 import type { HonoRequest } from "hono";
 import type { FastifyRequest } from "fastify";
-import type { ValidateAndDecodeAccessToken } from "./types";
+import type { ValidateAndGetAccessTokenClaims } from "./types";
+
+const proxyHeaderNames = [
+    "Forwarded",
+    "X-Forwarded-Proto",
+    "X-Forwarded-Host",
+    "X-Forwarded-Port",
+    "X-Forwarded-Prefix",
+    "X-Original-URL",
+    "X-Original-URI",
+    "X-Rewrite-URL",
+    "X-Forwarded-Uri",
+    "X-Forwarded-Protocol",
+    "X-Url-Scheme",
+    "X-Forwarded-Ssl",
+    "Front-End-Https"
+] as const;
+
+const requestHeaderNames = ["Authorization", "DPoP", ...proxyHeaderNames] as const;
 
 export type AnyRequest =
     | AnyRequest.Unified
     | AnyRequest.RequestLike
+    | AnyRequest.NextJsRequestLike
     | AnyRequest.IncomingMessageLike
     | AnyRequest.HonoRequestLike
     | AnyRequest.FastifyRequestLike;
@@ -20,10 +39,8 @@ export namespace AnyRequest {
             ":authority": string;
             ":path": string;
         };
-        headers: Record<
-            "Authorization" | "DPoP" | "Forwarded" | "X-Forwarded-Proto" | "X-Forwarded-Host",
-            string | undefined
-        >;
+        headers: Record<"Authorization" | "DPoP", string | undefined> &
+            Partial<Record<(typeof proxyHeaderNames)[number], string | undefined>>;
     };
 
     export type IncomingMessageLike = {
@@ -32,6 +49,7 @@ export namespace AnyRequest {
         };
         method?: string;
         url?: string;
+        originalUrl?: string;
         socket: Record<string, any>;
     };
 
@@ -46,6 +64,10 @@ export namespace AnyRequest {
     };
 
     assert<Request extends RequestLike ? true : false>;
+
+    export type NextJsRequestLike = RequestLike & {
+        nextUrl: { basePath: string };
+    };
 
     export type HonoRequestLike = {
         raw: RequestLike;
@@ -72,8 +94,12 @@ function isRequest(req: AnyRequest): req is AnyRequest.RequestLike {
     if ("type" in req || "raw" in req || "socket" in req) {
         return false;
     }
-    assert<Equals<typeof req, AnyRequest.RequestLike>>;
+    assert<Equals<typeof req, AnyRequest.RequestLike | AnyRequest.NextJsRequestLike>>;
     return true;
+}
+
+function isNextJsRequest(req: AnyRequest): req is AnyRequest.NextJsRequestLike {
+    return "nextUrl" in req;
 }
 
 function isIncomingMessage(req: AnyRequest): req is AnyRequest.IncomingMessageLike {
@@ -108,6 +134,13 @@ function anyRequestToUnified(req: AnyRequest): AnyRequest.Unified {
     if (isRequest(req)) {
         const url = new URL(req.url);
 
+        if (isNextJsRequest(req) && req.nextUrl.basePath === "") {
+            // Next removes basePath before constructing Route Handler requests.
+            // Its compiler supplies the configured prefix; NextRequests whose
+            // nextUrl already has a basePath retain the full URL and need no correction.
+            url.pathname = `${process.env.__NEXT_ROUTER_BASEPATH ?? ""}${url.pathname}`;
+        }
+
         return {
             type: "unified",
             method: req.method,
@@ -117,15 +150,7 @@ function anyRequestToUnified(req: AnyRequest): AnyRequest.Unified {
                 ":scheme": url.protocol.replace(/:$/, "")
             },
             headers: objectFromEntries(
-                (
-                    [
-                        "Authorization",
-                        "DPoP",
-                        "Forwarded",
-                        "X-Forwarded-Proto",
-                        "X-Forwarded-Host"
-                    ] as const
-                ).map(name => [name, req.headers.get(name) ?? undefined])
+                requestHeaderNames.map(name => [name, req.headers.get(name) ?? undefined])
             )
         };
     }
@@ -133,9 +158,7 @@ function anyRequestToUnified(req: AnyRequest): AnyRequest.Unified {
     if (isIncomingMessage(req)) {
         const getHeaderValue = (name: string) => {
             const value = req.headers[name.toLowerCase()];
-            if (typeof value === "string" && value.length > 0) {
-                return value.split(",")[0].trim();
-            }
+            return Array.isArray(value) ? value.join(", ") : value;
         };
 
         if (req.method === undefined || req.url === undefined) {
@@ -149,19 +172,9 @@ function anyRequestToUnified(req: AnyRequest): AnyRequest.Unified {
                 ":scheme":
                     getHeaderValue(":scheme") || (req.socket.encrypted === true ? "https" : "http"),
                 ":authority": getHeaderValue(":authority") || getHeaderValue("host") || "localhost",
-                ":path": req.url
+                ":path": req.originalUrl ?? req.url
             },
-            headers: objectFromEntries(
-                (
-                    [
-                        "Authorization",
-                        "DPoP",
-                        "Forwarded",
-                        "X-Forwarded-Proto",
-                        "X-Forwarded-Host"
-                    ] as const
-                ).map(name => [name, getHeaderValue(name)])
-            )
+            headers: objectFromEntries(requestHeaderNames.map(name => [name, getHeaderValue(name)]))
         };
     }
 
@@ -184,7 +197,7 @@ export type RequestAuthContext = RequestAuthContext.Success | RequestAuthContext
 export namespace RequestAuthContext {
     export type Success = {
         isWellFormed: true;
-        accessTokenAndMetadata: ValidateAndDecodeAccessToken.Params;
+        accessTokenAndMetadata: ValidateAndGetAccessTokenClaims.Params;
     };
 
     export type Errored = {
@@ -193,7 +206,36 @@ export namespace RequestAuthContext {
     };
 }
 
+const requestAuthContextByRequest_trustProxy = new WeakMap<AnyRequest, RequestAuthContext | undefined>();
+const requestAuthContextByRequest_dontTrustProxy = new WeakMap<
+    AnyRequest,
+    RequestAuthContext | undefined
+>();
+
 export function extractRequestAuthContext(params: {
+    request: AnyRequest;
+    /** Trust proxy headers describing the public origin, original URL, and stripped path prefix. */
+    trustProxy: boolean;
+}): RequestAuthContext | undefined {
+    const { request, trustProxy } = params;
+
+    const requestAuthContextByRequest = trustProxy
+        ? requestAuthContextByRequest_trustProxy
+        : requestAuthContextByRequest_dontTrustProxy;
+
+    if (requestAuthContextByRequest.has(request)) {
+        const requestAuthContext = requestAuthContextByRequest.get(request);
+        return requestAuthContext;
+    }
+
+    const requestAuthContext = extractRequestAuthContext_nonMemoized(params);
+
+    requestAuthContextByRequest.set(request, requestAuthContext);
+
+    return requestAuthContext;
+}
+
+function extractRequestAuthContext_nonMemoized(params: {
     request: AnyRequest;
     trustProxy: boolean;
 }): RequestAuthContext | undefined {
@@ -226,7 +268,7 @@ export function extractRequestAuthContext(params: {
     if (scheme === "Bearer") {
         return id<RequestAuthContext.Success>({
             isWellFormed: true,
-            accessTokenAndMetadata: id<ValidateAndDecodeAccessToken.Params.Bearer>({
+            accessTokenAndMetadata: id<ValidateAndGetAccessTokenClaims.Params.Bearer>({
                 scheme: "Bearer",
                 accessToken,
                 rejectIfAccessTokenDPoPBound: true
@@ -248,90 +290,94 @@ export function extractRequestAuthContext(params: {
 
         const url = new URL(`${ps[":scheme"]}://${ps[":authority"]}${ps[":path"]}`);
 
-        read_proxy_forwarded_values: {
-            if (!trustProxy) {
-                break read_proxy_forwarded_values;
-            }
+        if (trustProxy) {
+            const { headers } = request_unified;
+            const unquote = (value: string) =>
+                value
+                    .trim()
+                    .replace(/^"(.*)"$/, "$1")
+                    .replace(/\\(.)/g, "$1");
+            const first = (value: string | undefined) =>
+                value === undefined ? undefined : unquote(value.split(",")[0]) || undefined;
 
-            const forwardedParams: { proto: string | undefined; host: string | undefined } = (() => {
-                // Reverse proxies may terminate TLS; honor forwarded headers to rebuild the externally visible URL.
-                const forwardedHeader = request_unified.headers["Forwarded"];
-
-                if (forwardedHeader === undefined) {
-                    return { proto: undefined, host: undefined };
-                }
-
-                const [firstEntry] = forwardedHeader.split(",");
-                const tokens = firstEntry.trim().split(";");
-
-                const getTokenValue = (name: string) => {
-                    const token = tokens.find(token =>
-                        token.trim().toLowerCase().startsWith(`${name.toLowerCase()}=`)
-                    );
-
-                    if (token === undefined) {
-                        return undefined;
-                    }
-
-                    const [, rawValue] = token.split("=");
-
-                    return rawValue?.replace(/^"|"$/g, "").trim();
-                };
-
-                return {
-                    proto: getTokenValue("proto"),
-                    host: getTokenValue("host")
-                };
-            })();
-
-            {
-                const forwardedProto = (() => {
-                    if (forwardedParams.proto) {
-                        return forwardedParams.proto;
-                    }
-
-                    const value = request_unified.headers["X-Forwarded-Proto"];
-
-                    if (value === undefined) {
-                        return undefined;
-                    }
-
-                    return value.split(",")[0]?.trim();
-                })();
-
-                const forwardedProto_normalized = (() => {
-                    if (forwardedProto === undefined) {
-                        return undefined;
-                    }
-
-                    const proto = forwardedProto.replace(/:$/, "").toLowerCase();
-
-                    return proto === "http" || proto === "https" ? proto : undefined;
-                })();
-
-                if (forwardedProto_normalized !== undefined) {
-                    url.protocol = `${forwardedProto_normalized}:`;
+            // Read the first available proto/host across proxy hops, including quoted values.
+            const forwarded: { proto?: string; host?: string } = {};
+            for (const match of (headers.Forwarded ?? "").matchAll(
+                /(?:^|[;,])\s*([\w-]+)\s*=\s*("(?:\\.|[^"\\])*"|[^;,\s]+)/g
+            )) {
+                const name = match[1].toLowerCase();
+                if (name === "proto" || name === "host") {
+                    forwarded[name] ??= unquote(match[2]);
                 }
             }
 
-            {
-                const forwardedHost = (() => {
-                    if (forwardedParams.host) {
-                        return forwardedParams.host;
-                    }
+            const proto = [
+                forwarded.proto,
+                first(headers["X-Forwarded-Proto"]),
+                first(headers["X-Forwarded-Protocol"]),
+                first(headers["X-Url-Scheme"])
+            ]
+                .map(value => value?.replace(/:$/, "").toLowerCase())
+                .find(value => value === "http" || value === "https");
+            const ssl = first(headers["X-Forwarded-Ssl"]) ?? first(headers["Front-End-Https"]);
+            if (proto !== undefined) {
+                url.protocol = `${proto}:`;
+            } else if (ssl !== undefined && /^(on|true|1|https)$/i.test(ssl)) {
+                url.protocol = "https:";
+            } else if (ssl !== undefined && /^(off|false|0|http)$/i.test(ssl)) {
+                url.protocol = "http:";
+            }
 
-                    const value = request_unified.headers["X-Forwarded-Host"];
+            let hostHasPort = false;
+            for (const host of [forwarded.host, first(headers["X-Forwarded-Host"])]) {
+                if (!host || !URL.canParse(`${url.protocol}//${host}`)) continue;
+                const origin = new URL(`${url.protocol}//${host}`);
+                if (
+                    origin.username ||
+                    origin.password ||
+                    origin.pathname !== "/" ||
+                    origin.search ||
+                    origin.hash
+                )
+                    continue;
 
-                    if (!value) {
-                        return undefined;
-                    }
+                // Setting URL.host alone retains the internal port when the public host has none.
+                url.hostname = origin.hostname;
+                url.port = origin.port;
+                hostHasPort = /:\d+$/.test(host);
+                break;
+            }
+            const port = first(headers["X-Forwarded-Port"]);
+            if (!hostHasPort && port !== undefined && /^\d+$/.test(port) && Number(port) <= 65535) {
+                url.port = port;
+            }
 
-                    return value.split(",")[0]?.trim();
-                })();
+            // An original URL/URI is more precise than a stripped-prefix hint.
+            for (const name of [
+                "X-Original-URL",
+                "X-Original-URI",
+                "X-Rewrite-URL",
+                "X-Forwarded-Uri"
+            ] as const) {
+                const original = headers[name]?.trim();
+                if (!original || !URL.canParse(original, `${url.origin}/`)) continue;
+                const originalUrl = new URL(original, `${url.origin}/`);
+                if (
+                    !/^https?:$/.test(originalUrl.protocol) ||
+                    originalUrl.username ||
+                    originalUrl.password
+                )
+                    continue;
+                return `${originalUrl.origin}${originalUrl.pathname}`;
+            }
 
-                if (forwardedHost) {
-                    url.host = forwardedHost;
-                }
+            const prefix = (headers["X-Forwarded-Prefix"] ?? "")
+                .split(",")
+                .map(value => unquote(value).replace(/^\/+|\/+$/g, ""))
+                .filter(Boolean)
+                .join("/");
+            if (prefix && url.pathname !== `/${prefix}` && !url.pathname.startsWith(`/${prefix}/`)) {
+                url.pathname = `/${prefix}${url.pathname}`;
             }
         }
 
@@ -340,7 +386,7 @@ export function extractRequestAuthContext(params: {
 
     return id<RequestAuthContext.Success>({
         isWellFormed: true,
-        accessTokenAndMetadata: id<ValidateAndDecodeAccessToken.Params.DPoP>({
+        accessTokenAndMetadata: id<ValidateAndGetAccessTokenClaims.Params.DPoP>({
             scheme: "DPoP",
             accessToken,
             dpopProof: request_unified.headers.DPoP,
