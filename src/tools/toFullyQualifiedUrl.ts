@@ -14,7 +14,7 @@ type Params = {
 export function toFullyQualifiedUrl(params: Params): string {
     let url: string;
 
-    if (params.urlish.includes("://")) {
+    if (isAbsoluteUrl(params.urlish)) {
         url = params.urlish;
     } else {
         let path = params.urlish;
@@ -62,4 +62,10 @@ export function toFullyQualifiedUrl(params: Params): string {
     }
 
     return url;
+}
+
+function isAbsoluteUrl(urlish: string): boolean {
+    // "://" alone isn't enough: a root-relative URL can carry it in its query or fragment,
+    // like `/products?ref=https://example.com`. An absolute URL starts with a scheme.
+    return urlish.includes("://") && /^\s*[a-zA-Z][a-zA-Z\d+.-]*:/.test(urlish);
 }

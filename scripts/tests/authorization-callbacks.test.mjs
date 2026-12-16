@@ -54,6 +54,8 @@ const callbackSource = await bundle(
     `
     export * from "./src/core/RoutingCookie";
     export { oidcEarlyInit } from "./src/entrypoint";
+    export { createMockOidc } from "./src/core/createMockOidc";
+    export { toFullyQualifiedUrl } from "./src/tools/toFullyQualifiedUrl";
     export { getRootRelativeOriginalLocationHref_earlyInit } from "./src/core/earlyInit_rootRelativeOriginalLocationHref";
     export { withOidcSpaServerEntry } from "./src/tanstack-start-react/withOidcSpaServerEntry";
 `,
@@ -86,7 +88,7 @@ function browser(authResponse, data, { redirectUriPath = "/", responseMode = "qu
         }
     };
     const api = load(callbackSource, {
-        window: { location, document, addEventListener() {} },
+        window: { location, document, setTimeout, clearTimeout, addEventListener() {} },
         location,
         history,
         document,
@@ -317,6 +319,53 @@ test("ordinary home visits retain query parameters and fragments", () => {
     location.hash = "#methods";
     assert.equal(api.oidcEarlyInit({ BASE_URL: "/app/" }).shouldLoadApp, true);
     assert.equal(location.href, "https://app.test/app/?tab=security#methods");
+});
+
+for (const suffix of ["?ref=https://example.com", "#from=https://example.com"]) {
+    test(`mock initialization preserves an embedded URL in /app/products${suffix}`, async () => {
+        const { api, location } = browser({}, undefined);
+        const originalUrl = `https://app.test/app/products${suffix}`;
+        location.href = originalUrl;
+        assert.equal(api.oidcEarlyInit({ BASE_URL: "/app/" }).shouldLoadApp, true);
+        const oidc = await api.createMockOidc({ isUserInitiallyLoggedIn: false });
+        assert.equal(oidc.isUserLoggedIn, false);
+        assert.equal(location.href, originalUrl);
+    });
+}
+
+test("return URLs with embedded schemes resolve against the configured application base", () => {
+    const { api } = browser({}, undefined);
+    const resolve = urlish =>
+        api.toFullyQualifiedUrl({
+            urlish,
+            rootUrl_fullyQualified: "https://app.test/app/",
+            doAssertNoQueryParams: false
+        });
+
+    for (const path of [
+        "products?next=http://a.b/c",
+        "?next=https://example.com",
+        "#/route?u=https://example.com"
+    ]) {
+        assert.equal(resolve(path), `https://app.test/app/${path}`);
+    }
+    assert.equal(resolve("/a//b?x=ftp://h"), "https://app.test/app/a/b?x=ftp://h");
+    assert.equal(resolve("https://example.com/products"), "https://example.com/products");
+    assert.throws(() => resolve("https://bad host/"), TypeError);
+});
+
+test("a relative base URL with an embedded URL still fails query parameter validation", () => {
+    const { api } = browser({}, undefined);
+    assert.throws(
+        () =>
+            api.toFullyQualifiedUrl({
+                urlish: "/base?ref=https://example.com",
+                rootUrl_fullyQualified: "https://app.test/",
+                doAssertNoQueryParams: true,
+                doOutputWithTrailingSlash: true
+            }),
+        /should not have query parameters/
+    );
 });
 
 for (const responseMode of ["query", "fragment"]) {
