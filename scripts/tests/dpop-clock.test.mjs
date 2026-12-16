@@ -445,13 +445,122 @@ for (const [name, head] of [
     });
 }
 
-test("a CDN Age header compensates for an older Date", async () => {
-    const browser = await load({
-        head: browser =>
-            browser.response({ Date: new Date(browser.appNow() - 600_000).toUTCString(), Age: "600" })
+for (const freshDate of [true, false]) {
+    const policy = freshDate ? "a fresh Date (Vercel)" : "an original Date";
+
+    test(`a cache hit with ${policy} needs only one HEAD when clocks agree`, async () => {
+        const browser = await load({
+            head: browser =>
+                browser.response({
+                    Date: new Date(browser.appNow() - (freshDate ? 0 : 907_000)).toUTCString(),
+                    Age: "907"
+                })
+        });
+        browser.setSkew(10_000);
+        await browser.create();
+        assert.equal(browser.heads.length, 1);
+        assert.equal(browser.exchanges[0].iat, Math.floor(browser.appNow() / 1000));
     });
-    await browser.create();
-    assert.equal(browser.exchanges[0].iat, Math.floor(browser.appNow() / 1000));
+
+    test(`the four-second tolerance includes half the round trip for ${policy}`, async () => {
+        const browser = await load({
+            head: browser => {
+                const date = browser.appNow() - (freshDate ? 0 : 600_000);
+                browser.elapse(1_000);
+                return browser.response({ Date: new Date(date).toUTCString(), Age: "600" });
+            }
+        });
+        browser.setSkew(14_000);
+        const now = await browser.createGetAppServerDateNow();
+        assert.equal(browser.heads.length, 1);
+        assert.equal(now(), browser.appNow());
+    });
+
+    test(`a second HEAD identifies ${policy} when the local clock is wrong`, async () => {
+        const browser = await load({
+            head: browser => {
+                const age = 600 + Math.floor((browser.serverNow() - epoch) / 1000);
+                return browser.response({
+                    Date: new Date(browser.appNow() - (freshDate ? 0 : age * 1000)).toUTCString(),
+                    Age: String(age)
+                });
+            }
+        });
+        const pending = browser.create();
+        await flush();
+        await browser.advance(1_099);
+        assert.equal(browser.heads.length, 1);
+        await browser.advance(1);
+        await pending;
+        assert.equal(browser.heads.length, 2);
+        assert.equal(browser.exchanges[0].iat, Math.floor(browser.appNow() / 1000));
+    });
+}
+
+test("even a small Age needs a second HEAD when both offsets exceed four seconds", async () => {
+    const browser = await load({
+        head: browser => browser.response({ Age: browser.heads.length === 1 ? "2" : "0" })
+    });
+    // The local clock is 4,001 ms behind the first Date including the 500 ms rounding adjustment.
+    browser.setSkew(6_499);
+    const pending = browser.createGetAppServerDateNow();
+    await browser.advance(1_100);
+    const now = await pending;
+    assert.equal(browser.heads.length, 2);
+    // The cache entry expired between requests. Use the fresh second Date.
+    assert.equal(now(), Math.floor(browser.appNow() / 1000) * 1000 + 500);
+});
+
+test("a slow first HEAD leaves no time for a second sample", async () => {
+    const browser = await load({
+        head: browser => {
+            browser.elapse(2_000);
+            return browser.response({ Age: "600" });
+        }
+    });
+    assert.equal(await browser.createGetAppServerDateNow(), undefined);
+    assert.equal(browser.heads.length, 1);
+});
+
+for (const [name, secondHead] of [
+    ["unchanged Age", browser => browser.response({ Age: "600" })],
+    ["a different cache age", browser => browser.response({ Age: "120" })],
+    ["a jump in Date", browser => browser.response({ Date: new Date(epoch).toUTCString(), Age: "601" })],
+    [
+        "a failed request",
+        () => {
+            throw new Error("offline");
+        }
+    ]
+]) {
+    test(`the clock remains unknown after ${name} on the second HEAD`, async () => {
+        const browser = await load({
+            head: browser =>
+                browser.heads.length === 1 ? browser.response({ Age: "600" }) : secondHead(browser)
+        });
+        const pending = browser.createGetAppServerDateNow();
+        await browser.advance(1_100);
+        assert.equal(await pending, undefined);
+        assert.equal(browser.heads.length, 2);
+    });
+}
+
+test("the second HEAD shares the original three-second deadline", async () => {
+    const browser = await load({
+        head: (browser, request) => {
+            if (browser.heads.length === 1) return browser.response({ Age: "600" });
+            return new Promise((resolve, reject) => {
+                request.signal.addEventListener("abort", () => reject(request.signal.reason));
+            });
+        }
+    });
+    const pending = browser.createGetAppServerDateNow();
+    await browser.advance(2_999);
+    assert.equal(browser.heads.length, 2);
+    assert.equal(browser.heads[1].signal.aborted, false);
+    await browser.advance(1);
+    assert.equal(browser.heads[1].signal.aborted, true);
+    assert.equal(await pending, undefined);
 });
 
 test("a hanging HEAD request is aborted after three seconds and initialization continues", async () => {
