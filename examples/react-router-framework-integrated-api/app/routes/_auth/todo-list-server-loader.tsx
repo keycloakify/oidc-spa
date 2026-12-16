@@ -8,12 +8,16 @@ export function headers() {
     return { "Cache-Control": "no-store" };
 }
 
+// This function runs exclusively on the server!
+// (Unlike clientLoader that runs exclusively on the client)
 export async function loader({ request }: Route.LoaderArgs) {
     const user = await getUser_request(request);
     const todos = await getTodosStore().readTodos({ userId: user.id });
     return { todos };
 }
 
+// This function runs exclusively on the server!
+// (Unlike clientAction that runs exclusively on the client)
 export async function action({ request }: Route.ActionArgs) {
     const user = await getUser_request(request);
     const formData = await request.formData();
