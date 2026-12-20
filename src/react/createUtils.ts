@@ -783,6 +783,11 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
 
                     const oidc_proxy = id<Oidc.LoggedIn<User>>({
                         ...oidc,
+                        startAuthorization: params =>
+                            oidc.startAuthorization({
+                                ...params,
+                                returnToUrl: params?.returnToUrl ?? returnToUrl_temporaryOverride
+                            }),
                         getTokens: params => {
                             if (params === undefined) {
                                 return oidc.getTokens();
@@ -905,9 +910,9 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                 }
             }
 
-            set_returnToUrl_getTokens: {
+            set_temporaryReturnToUrl: {
                 if (isUrlAlreadyReplaced) {
-                    break set_returnToUrl_getTokens;
+                    break set_temporaryReturnToUrl;
                 }
 
                 returnToUrl_temporaryOverride = returnToUrl;

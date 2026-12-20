@@ -527,10 +527,14 @@ test("logged-out guards preserve the base path, query and fragment and stay pend
 test("auto-logout refs update consumers; pending navigation token redirects match React", async () => {
     let publishUser;
     let publishAutoLogout;
+    let authorization;
     const tokenCalls = [];
     const client = {
         ...loggedOut(),
         isUserLoggedIn: true,
+        startAuthorization: params => {
+            authorization = params;
+        },
         getUser: async () => {
             publishUser({ user: { name: "Alice" } });
         },
@@ -580,11 +584,17 @@ test("auto-logout refs update consumers; pending navigation token redirects matc
     const oidc = await utils.getOidc();
     const originalPushState = history.pushState;
     await utils.enforceLogin({ fullPath: "https://app.test/app/account?tab=profile" });
+    oidc.startAuthorization();
+    assert.equal(authorization.returnToUrl, "https://app.test/app/account?tab=profile");
+    oidc.startAuthorization({ returnToUrl: "/explicit" });
+    assert.equal(authorization.returnToUrl, "/explicit");
     assert.equal(await oidc.getAccessToken({ doForceRefresh: true }), "token");
     assert.equal(tokenCalls.at(-1).returnToUrl, "https://app.test/app/account?tab=profile");
     await oidc.getAccessToken({ doForceRefresh: true, returnToUrl: "https://app.test/app/explicit" });
     assert.equal(tokenCalls.at(-1).returnToUrl, "https://app.test/app/explicit");
     history.pushState({}, "", "https://app.test/app/account?tab=profile");
+    oidc.startAuthorization();
+    assert.equal(authorization.returnToUrl, undefined);
     assert.equal(history.pushState, originalPushState);
     assert.equal(listeners.size, 0);
     await oidc.getTokens({ doForceRefresh: true });

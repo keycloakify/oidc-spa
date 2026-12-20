@@ -12,7 +12,6 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
         }
 
         await oidc.startAuthorization({
-            returnToUrl: request.url,
             authorizationParams: {
                 claims: JSON.stringify({
                     id_token: { acr: { essential: true, values: ["eidas2"] } }

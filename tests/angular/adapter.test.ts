@@ -604,7 +604,13 @@ test("guard waits for user and supplies the target URL to parameterized token re
     assert.equal(core.tokenRequests.slice(-1)[0], undefined);
     resolveUser("Alice");
     assert.equal(await guard, true);
+    void imperative.startAuthorization();
+    assert.equal(core.authorizationParams?.returnToUrl, expected);
+    void imperative.startAuthorization({ returnToUrl: "/explicit" });
+    assert.equal(core.authorizationParams?.returnToUrl, "/explicit");
     events.next(new NavigationEnd(1, target, target));
+    void imperative.startAuthorization();
+    assert.equal(core.authorizationParams?.returnToUrl, undefined);
     await imperative.getTokens({ scopes: ["email"] });
     assert.equal(core.tokenRequests.slice(-1)[0]?.returnToUrl, undefined);
 });

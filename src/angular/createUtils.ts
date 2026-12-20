@@ -515,6 +515,11 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
 
                     const oidc_proxy = id<Oidc.LoggedIn<User>>({
                         ...oidc,
+                        startAuthorization: params =>
+                            oidc.startAuthorization({
+                                ...params,
+                                returnToUrl: params?.returnToUrl ?? returnToUrl_temporaryOverride
+                            }),
                         getTokens: params => {
                             if (params === undefined) {
                                 return oidc.getTokens();

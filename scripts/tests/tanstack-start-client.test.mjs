@@ -165,6 +165,9 @@ function fixture({ browser = true, loggedIn = true, envNames = [] } = {}) {
             return {
                 ...common,
                 isUserLoggedIn: true,
+                startAuthorization: params => {
+                    record.authorization = params;
+                },
                 getTokens: async options => {
                     record.tokens.push(options);
                     return { accessToken: "access-token" };
@@ -364,6 +367,23 @@ for (const adapter of ["react", "tanstack-start"]) {
         adapter === "react"
             ? utils.enforceLogin({ request: { url: "https://app.test/private" } })
             : utils.enforceLogin(navigation());
+
+    test(`${adapter}: startAuthorization defaults to the pending loader destination`, async () => {
+        const f = fixture();
+        const utils = createUtils(f, adapter === "react" ? { ...configs, ...configs.client } : configs);
+        const oidc = await utils.getOidc();
+        await enforceLogin(utils);
+        const target = adapter === "react" ? "/private" : navigation().location.href;
+        oidc.startAuthorization();
+        assert.equal(f.record.authorization.returnToUrl, `https://app.test${target}`);
+        const authorizationParams = { prompt: "login" };
+        oidc.startAuthorization({ authorizationParams, returnToUrl: "/explicit" });
+        assert.equal(f.record.authorization.returnToUrl, "/explicit");
+        assert.equal(f.record.authorization.authorizationParams, authorizationParams);
+        f.history.replaceState();
+        oidc.startAuthorization();
+        assert.equal(f.record.authorization.returnToUrl, undefined);
+    });
 
     test(`${adapter}: failed config metadata can be destructured without hiding the error`, async () => {
         const f = fixture();
