@@ -7,7 +7,6 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     const user = await oidc.getUser();
 
     if (!user.hasEidas2Acr) {
-        // Offer enrollment before requesting a level the user cannot yet satisfy.
         if (!(await user.hasSecondFactor())) {
             return redirect(href("/account"));
         }

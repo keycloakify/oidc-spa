@@ -1,6 +1,6 @@
 {
     "name": "oidc-spa_step-up-authentication-mfa-example",
-    "description": "Step-up Authentication with MFA:Use [Keycloak](https://www.keycloak.org/) to request a second factor only when a user opens the Danger Zone. See how [React Router](https://reactrouter.com/) checks the ID token before rendering the page and how [Express.js](https://expressjs.com/) independently enforces the required authentication level using the access token. (15) highlight:app/routes/_auth/danger-zone.tsx",
+    "description": "Step-up Authentication with MFA:Extends the [React Router Framework example](https://react-router-framework.oidc-spa.dev/) to require MFA before deleting todos. See how `oidc.startAuthorization()` requests a higher authentication level from [Keycloak](https://www.keycloak.org/) and how the [Express](https://expressjs.com/) API enforces it using the `acr` claim in the access token. (15) highlight:app/routes/_auth/danger-zone.tsx",
     "private": true,
     "type": "module",
     "scripts": {

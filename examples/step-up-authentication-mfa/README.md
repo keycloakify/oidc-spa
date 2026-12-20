@@ -1,50 +1,63 @@
 # Step-up authentication with MFA
 
-This example builds on [React Router Framework](../react-router-framework/README.md).
-A regular sign-in lets you read and add todos. Opening **Danger Zone (Requires MFA)**
-asks Keycloak for a stronger authentication level before you can delete your todos.
+This example extends the [React Router Framework example](../react-router-framework/README.md)
+with **step-up authentication**. A regular sign-in lets you read and add todos. To delete
+them all, you must also authenticate with a passkey or an authenticator app.
+
+For local development and deployment, follow the reference example's instructions from
+this directory. Use the Keycloak client in [`.env`](.env) for this demo.
 
 ## Try it
 
-1. Sign in with GitHub. If you haven't set up a second factor yet, open **Account**
-   and choose **Set up a passkey** or **Set up an authenticator app**.
-2. Open **Todos** and add a todo.
-3. Open **Danger Zone (Requires MFA)**. Use your passkey or enter a code from your authenticator app.
-   If your session already meets the requirement, Keycloak can skip the prompt.
-4. Choose **Delete all my todos**. Only this button sends the delete request.
-   You return to your empty list. To test cancellation, go back from the MFA prompt
-   instead and check that your todos are still there.
+1. Open **Todos**, sign in if prompted, and add a todo.
+2. Open **Danger Zone (Requires MFA)**. If you haven't set up a second factor, the app
+   takes you to **Account**. Set up a passkey or an authenticator app, then follow the
+   **Danger Zone** link in the confirmation message.
+3. Complete the challenge if prompted. Keycloak can reuse a recent MFA session.
+   Opening the page leaves your todos intact.
+4. Choose **Delete all my todos** to clear your list and return to **Todos**.
 
-For local startup and deployment, see the [reference README](../react-router-framework/README.md)
-and [live React Router Framework example](https://react-router-framework.oidc-spa.dev/).
+## Follow the step-up request
 
-## Where MFA is enforced
+Start with the [Danger Zone route](app/routes/_auth/danger-zone.tsx). Its `clientLoader`
+uses two properties of the [user model](app/oidc.ts) to answer different questions.
 
--   The [Danger Zone route](app/routes/_auth/danger-zone.tsx) checks the ID token in
-    `clientLoader`. If `acr` is missing or differs from `eidas2`, the route sends users without
-    a second factor to **Account** for setup. Otherwise it calls `oidc.startAuthorization()`
-    with an essential `acr` claim to request MFA.
--   [Express](server/handlers/todos.ts) independently checks the **access token**
-    [validated by oidc-spa/server](server/oidc.ts). A valid ordinary token can read and
-    add todos, but receives HTTP 403 on `DELETE /api/todos`. With
-    `acr: "eidas2"`, the API clears only the list belonging to the token's `sub`.
+-   **Has the user already authenticated at the required level?** `user.hasEidas2Acr`
+    checks the ID token for `acr: "eidas2"`. If so, the page can render immediately.
+-   **Can the user complete the challenge?** If the level is missing, the loader calls
+    `await user.hasSecondFactor()`. This queries the Keycloak Account API on demand.
+    A registered credential tells the app which screen to show next. It never grants access.
 
-## Keycloak setup
+The example uses `oidc.startAuthorization()` for two purposes.
 
-`eidas2` is the name this example uses for a Keycloak authentication level. The realm
-must enforce MFA at that level for the example to work.
+-   **Enrollment.** The [Account page](app/routes/_auth/account.tsx) sends Keycloak's
+    `kc_action` parameter to register a passkey or configure an authenticator app.
+    On return, it reads `authorizationResult` to show the outcome.
+-   **Authentication.** The Danger Zone requests `eidas2` as an essential `acr` claim
+    using the OpenID Connect `claims` parameter. Keycloak chooses the challenge and
+    redirects back to the requested page.
 
-1. Set the issuer, public client ID and API audience in [`.env`](.env). For local
-   development, register `http://app.localhost:3000/` as the SPA redirect URI and
-   `http://app.localhost:3000` as a web origin. In production, hosting the SPA and
-   Keycloak on the same site helps avoid redirects during session restoration.
-2. Register the API as a client. Add an audience mapper for that client to a default
-   client scope of the SPA so the access token includes the expected API audience.
-3. Configure a [Keycloak step-up flow](https://www.keycloak.org/docs/latest/server_admin/#_step-up-flow)
-   for this client that requires either **WebAuthn Authenticator** or **OTP Form** at level 2.
-   Enable the **WebAuthn Register** and **Configure OTP** required actions for enrollment.
-4. Map `eidas2` to level 2 in the client's ACR to LoA mapping. Make sure the
-   `acr` mapper includes the achieved level in both the ID token and the access token.
-5. The [user model](app/oidc.ts) reads registered WebAuthn and OTP credentials
-   from the Keycloak Account API. The access token needs the `account` audience and
+## Enforce MFA in the API
+
+A caller can skip the page and send `DELETE /api/todos` directly. The
+[Express handler](server/handlers/todos.ts) therefore checks `acr` in the **access token**
+[validated by `oidc-spa/server`](server/oidc.ts). A valid token without `acr: "eidas2"`
+gets HTTP 403, even though the same token can read and add todos.
+
+## Using your own Keycloak realm
+
+`eidas2` is the ACR value chosen for this demo. Your identity provider defines what
+that value guarantees. The name alone does not establish eIDAS compliance.
+
+1. Follow the [reference setup](../react-router-framework/README.md) for the SPA and API.
+   Set the issuer, client ID and expected API audience in [`.env`](.env).
+2. Configure a [client-specific step-up flow](https://www.keycloak.org/docs/latest/server_admin/#_step-up-flow)
+   that requires either **WebAuthn Authenticator** or **OTP Form** at level 2. Enable
+   the **WebAuthn Register** and **Configure OTP** required actions for enrollment.
+3. Map `eidas2` to level 2 and include the achieved `acr` in both the ID token and
+   the access token.
+4. For the credential lookup, the access token also needs the `account` audience and
    the `view-profile` or `manage-account` role on that client.
+
+Credentials belong to the realm. If other clients use Keycloak's default browser flow,
+registering an authenticator app can also trigger OTP prompts on their password sign-ins.
