@@ -7,12 +7,11 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
     const user = await oidc.getUser();
 
     if (!user.hasEidas2Acr) {
-        // NOTE: User will need a passkey to obtain Eidas2.
-        // We make them create one if they didn't already.
-        if (!(await user.hasRegisteredPasskey())) {
+        // Offer enrollment before requesting a level the user cannot yet satisfy.
+        if (!(await user.hasSecondFactor())) {
             return redirect(href("/account"));
         }
-        // Make user authenticate with their passkey.
+
         await oidc.startAuthorization({
             returnToUrl: request.url,
             authorizationParams: {

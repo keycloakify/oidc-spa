@@ -10,7 +10,7 @@ export type User_client = {
     email: string | undefined;
     avatarImgUrl: string;
     hasEidas2Acr: boolean;
-    hasRegisteredPasskey: () => Promise<boolean>;
+    hasSecondFactor: () => Promise<boolean>;
 };
 
 export const { useOidc, getOidc, enforceLogin } = oidcSpa
@@ -29,7 +29,7 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
             email,
             avatarImgUrl: picture ?? avatarFallbackSvgUrl,
             hasEidas2Acr: acr === "eidas2",
-            hasRegisteredPasskey: getHasUserRegisteredPasskey
+            hasSecondFactor: getHasSecondFactor
         };
     })
     .withRuntimeConfigs(() => ({
@@ -63,18 +63,21 @@ export const fetchWithAuth: typeof fetch = async (input, init) => {
     return fetch(request);
 };
 
-async function getHasUserRegisteredPasskey(): Promise<boolean> {
+async function getHasSecondFactor(): Promise<boolean> {
     const oidc = await getOidc({ assert: "user logged in" });
 
-    const response = await fetchWithAuth(`${oidc.issuerUri}/account/credentials?type=webauthn`, {
+    const response = await fetchWithAuth(`${oidc.issuerUri}/account/credentials`, {
         headers: { Accept: "application/json" }
     });
+
+    if (!response.ok) throw response;
 
     const credentials = z
         .array(z.object({ type: z.string(), userCredentialMetadatas: z.array(z.unknown()) }))
         .parse(await response.json());
 
     return credentials.some(
-        ({ type, userCredentialMetadatas }) => type === "webauthn" && userCredentialMetadatas.length > 0
+        ({ type, userCredentialMetadatas }) =>
+            (type === "webauthn" || type === "otp") && userCredentialMetadatas.length > 0
     );
 }

@@ -6,10 +6,10 @@ asks Keycloak for a stronger authentication level before you can delete your tod
 
 ## Try it
 
-1. Sign in with GitHub. Open **Account** and choose **Configure a passkey** if you
-   haven't registered one yet.
+1. Sign in with GitHub. If you haven't set up a second factor yet, open **Account**
+   and choose **Set up a passkey** or **Set up an authenticator app**.
 2. Open **Todos** and add a todo.
-3. Open **Danger Zone (Requires MFA)**. Authenticate with your passkey if prompted.
+3. Open **Danger Zone (Requires MFA)**. Use your passkey or enter a code from your authenticator app.
    If your session already meets the requirement, Keycloak can skip the prompt.
 4. Choose **Delete all my todos**. Only this button sends the delete request.
    You return to your empty list. To test cancellation, go back from the MFA prompt
@@ -21,8 +21,9 @@ and [live React Router Framework example](https://react-router-framework.oidc-sp
 ## Where MFA is enforced
 
 -   The [Danger Zone route](app/routes/_auth/danger-zone.tsx) checks the ID token in
-    `clientLoader`. If `acr` is missing or differs from `eidas2`, it calls
-    `oidc.startAuthorization()` with an essential `acr` claim.
+    `clientLoader`. If `acr` is missing or differs from `eidas2`, the route sends users without
+    a second factor to **Account** for setup. Otherwise it calls `oidc.startAuthorization()`
+    with an essential `acr` claim to request MFA.
 -   [Express](server/handlers/todos-express.ts) independently checks the **access token**
     [validated by oidc-spa/server](server/oidc.ts). A valid ordinary token can read and
     add todos, but receives HTTP 403 on `DELETE /api/express/todos`. With
@@ -40,10 +41,10 @@ must enforce MFA at that level for the example to work.
 2. Register the API as a client. Add an audience mapper for that client to a default
    client scope of the SPA so the access token includes the expected API audience.
 3. Configure a [Keycloak step-up flow](https://www.keycloak.org/docs/latest/server_admin/#_step-up-flow)
-   for this client with **WebAuthn Authenticator** as the second factor at level 2.
-   Enable the **WebAuthn Register** required action for passkey setup.
+   for this client that requires either **WebAuthn Authenticator** or **OTP Form** at level 2.
+   Enable the **WebAuthn Register** and **Configure OTP** required actions for enrollment.
 4. Map `eidas2` to level 2 in the client's ACR to LoA mapping. Make sure the
    `acr` mapper includes the achieved level in both the ID token and the access token.
-5. The [user model](app/oidc.ts) reads registered WebAuthn credentials
+5. The [user model](app/oidc.ts) reads registered WebAuthn and OTP credentials
    from the Keycloak Account API. The access token needs the `account` audience and
    the `view-profile` or `manage-account` role on that client.

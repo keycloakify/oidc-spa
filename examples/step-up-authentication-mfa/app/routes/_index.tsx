@@ -9,8 +9,8 @@ export default function HomePage() {
             </p>
             <ol>
                 <li>
-                    Sign in with GitHub. If you haven’t registered a passkey yet, open{" "}
-                    <Link to="/account">Account</Link> and choose <strong>Configure a passkey</strong>.
+                    Sign in with GitHub. If you haven’t set up a second factor yet, open{" "}
+                    <Link to="/account">Account</Link> and set up a passkey or an authenticator app.
                 </li>
                 <li>
                     Open <Link to="/todo-list-api">Todos</Link> and add a todo.

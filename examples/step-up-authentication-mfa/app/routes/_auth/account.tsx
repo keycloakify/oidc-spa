@@ -6,13 +6,13 @@ export async function clientLoader() {
     const oidc = await getOidc({ assert: "user logged in" });
     const user = await oidc.getUser();
 
-    const hasRegisteredPasskey = await user.hasRegisteredPasskey();
+    const hasSecondFactor = await user.hasSecondFactor();
 
-    return { hasRegisteredPasskey };
+    return { hasSecondFactor };
 }
 
 export default function AccountPage() {
-    const { hasRegisteredPasskey } = useLoaderData<typeof clientLoader>();
+    const { hasSecondFactor } = useLoaderData<typeof clientLoader>();
 
     const { user, issuerUri, clientId, validRedirectUri, startAuthorization, authorizationResult } =
         useOidc({ assert: "user logged in" });
@@ -21,34 +21,55 @@ export default function AccountPage() {
 
     const kcAccountUrl = keycloakUtils.getAccountUrl({ clientId, validRedirectUri });
 
+    const is2FASetupSuccess = (() => {
+        const kc_action = authorizationResult?.authorizationParams["kc_action"];
+        const kc_action_status = authorizationResult?.response["kc_action_status"];
+
+        return (
+            (kc_action === "webauthn-register" || kc_action === "CONFIGURE_TOTP") &&
+            kc_action_status === "success"
+        );
+    })();
+
     return (
         <>
             <h1>Account</h1>
             <p>Your profile and account settings.</p>
-            {!hasRegisteredPasskey && (
-                <div className="passkey-alert">
-                    <p role="alert">Register a passkey to access the Danger Zone.</p>
-                    <button
-                        type="button"
-                        className="button-primary"
-                        onClick={() =>
-                            startAuthorization({
-                                authorizationParams: { kc_action: "webauthn-register" }
-                            })
-                        }
-                    >
-                        Configure a passkey
-                    </button>
+            {!hasSecondFactor && (
+                <div className="mfa-alert">
+                    <p role="alert">Set up a second authentication factor to access the Danger Zone.</p>
+                    <div className="actions">
+                        <button
+                            type="button"
+                            className="button-primary"
+                            onClick={() =>
+                                startAuthorization({
+                                    authorizationParams: { kc_action: "webauthn-register" }
+                                })
+                            }
+                        >
+                            Set up a passkey
+                        </button>
+                        <button
+                            type="button"
+                            className="button-primary"
+                            onClick={() =>
+                                startAuthorization({
+                                    authorizationParams: { kc_action: "CONFIGURE_TOTP" }
+                                })
+                            }
+                        >
+                            Set up an authenticator app
+                        </button>
+                    </div>
                 </div>
             )}
-
-            {hasRegisteredPasskey &&
-                authorizationResult?.authorizationParams.kc_action === "webauthn-register" &&
-                authorizationResult.response.kc_action_status === "success" && (
-                    <p className="passkey-alert" role="status">
-                        You can now access the <Link to="/danger-zone">Danger Zone</Link>.
-                    </p>
-                )}
+            {is2FASetupSuccess && (
+                <p className="mfa-alert" role="status">
+                    Two-factor authentication is enabled. You can now access the{" "}
+                    <Link to="/danger-zone">Danger Zone</Link>.
+                </p>
+            )}
             <dl>
                 <dt>Name</dt>
                 <dd>{user.displayName}</dd>
@@ -80,7 +101,7 @@ export default function AccountPage() {
                 >
                     Update profile
                 </button>
-                {hasRegisteredPasskey && (
+                {hasSecondFactor && (
                     <a
                         className="button"
                         href={(() => {
@@ -92,7 +113,7 @@ export default function AccountPage() {
                         target="_blank"
                         rel="noreferrer"
                     >
-                        Manage Passkeys
+                        Manage two-factor authentication
                     </a>
                 )}
                 <button

@@ -280,7 +280,7 @@ dd {
 p[role="alert"] {
     color: var(--danger);
 }
-.passkey-alert {
+.mfa-alert {
     margin: 1.5rem 0;
     padding: 1.5rem;
     background: #2b1414;
@@ -288,20 +288,20 @@ p[role="alert"] {
     border-left: 4px solid var(--danger);
     border-radius: 10px;
 }
-.passkey-alert[role="status"] {
+.mfa-alert[role="status"] {
     color: #86efac;
     background: #10291c;
     border-color: #276344;
     border-left-color: currentColor;
 }
-.passkey-alert a {
+.mfa-alert a {
     color: inherit;
 }
-.passkey-alert p {
+.mfa-alert p {
     margin: 0 0 1rem;
 }
-.passkey-alert p,
-.passkey-alert[role="status"] {
+.mfa-alert p,
+.mfa-alert[role="status"] {
     font-size: 1.25rem;
     font-weight: 600;
     line-height: 1.4;
