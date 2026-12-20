@@ -3,7 +3,7 @@ import { toFetchHandler } from "srvx/node";
 import { getTodosStore, type TodoItem } from "../data/todos/index.js";
 import { getUser_express } from "../oidc.js";
 
-const BASE_PATH = "/api/express" as const;
+const BASE_PATH = "/api" as const;
 
 const api = express.Router();
 api.use(express.json());

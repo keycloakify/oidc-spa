@@ -24,9 +24,9 @@ and [live React Router Framework example](https://react-router-framework.oidc-sp
     `clientLoader`. If `acr` is missing or differs from `eidas2`, the route sends users without
     a second factor to **Account** for setup. Otherwise it calls `oidc.startAuthorization()`
     with an essential `acr` claim to request MFA.
--   [Express](server/handlers/todos-express.ts) independently checks the **access token**
+-   [Express](server/handlers/todos.ts) independently checks the **access token**
     [validated by oidc-spa/server](server/oidc.ts). A valid ordinary token can read and
-    add todos, but receives HTTP 403 on `DELETE /api/express/todos`. With
+    add todos, but receives HTTP 403 on `DELETE /api/todos`. With
     `acr: "eidas2"`, the API clears only the list belonging to the token's `sub`.
 
 ## Keycloak setup

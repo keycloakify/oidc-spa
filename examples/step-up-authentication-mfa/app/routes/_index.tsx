@@ -13,7 +13,7 @@ export default function HomePage() {
                     <Link to="/account">Account</Link> and set up a passkey or an authenticator app.
                 </li>
                 <li>
-                    Open <Link to="/todo-list-api">Todos</Link> and add a todo.
+                    Open <Link to="/todo-list">Todos</Link> and add a todo.
                 </li>
                 <li>
                     Open the <Link to="/danger-zone">Danger Zone</Link>. If your ID token doesn’t already

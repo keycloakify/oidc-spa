@@ -24,12 +24,12 @@ export async function clientLoader({ request }: Route.ClientLoaderArgs) {
 }
 
 export async function clientAction() {
-    const response = await fetchWithAuth("/api/express/todos", { method: "DELETE" });
+    const response = await fetchWithAuth("/api/todos", { method: "DELETE" });
     if (response.status === 403) {
         throw new Response("The access token does not confirm MFA.", { status: 403 });
     }
     if (!response.ok) throw response;
-    return redirect("/todo-list-api");
+    return redirect("/todo-list");
 }
 
 export default function DangerZone() {

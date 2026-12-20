@@ -1,12 +1,12 @@
-import todosExpress from "./todos-express.js";
+import todos from "./todos.js";
 
 export default {
     async fetch(request: Request, options: { doServeClient: boolean }): Promise<Response> {
         const { doServeClient } = options;
         const pathname = new URL(request.url).pathname;
 
-        if (pathname.startsWith(`${todosExpress.BASE_PATH}/`)) {
-            return todosExpress.fetch(request);
+        if (pathname.startsWith(`${todos.BASE_PATH}/`)) {
+            return todos.fetch(request);
         }
 
         if (doServeClient) {

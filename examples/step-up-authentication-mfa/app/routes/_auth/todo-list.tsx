@@ -1,18 +1,18 @@
-import type { Route } from "./+types/todo-list-api";
+import type { Route } from "./+types/todo-list";
 import { useEffect, useRef } from "react";
 import { Form, useActionData, useLoaderData, useNavigation } from "react-router";
 import { fetchWithAuth } from "~/oidc";
 import type { TodoItem } from "../../../server/data/todos";
 
 export async function clientLoader(): Promise<TodoItem[]> {
-    const response = await fetchWithAuth("/api/express/todos");
+    const response = await fetchWithAuth("/api/todos");
     if (!response.ok) throw response;
     return response.json();
 }
 
 export async function clientAction({ request }: Route.ClientActionArgs) {
     const formData = await request.formData();
-    const response = await fetchWithAuth("/api/express/todos", {
+    const response = await fetchWithAuth("/api/todos", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ name: formData.get("todo") })

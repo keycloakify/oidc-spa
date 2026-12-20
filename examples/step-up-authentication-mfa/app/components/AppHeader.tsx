@@ -13,7 +13,7 @@ export function AppHeader() {
                     <NavLink to="/" end>
                         Home
                     </NavLink>
-                    <NavLink to="/todo-list-api">Todos</NavLink>
+                    <NavLink to="/todo-list">Todos</NavLink>
                     <NavLink to="/danger-zone">Danger Zone (Requires MFA)</NavLink>
                 </nav>
                 <div className="actions">
