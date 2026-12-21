@@ -374,6 +374,12 @@ for (const asynchronous of [false, true]) {
     });
 }
 
+function reactRouterArgs(href, signal) {
+    const url = new URL(href, "https://app.test");
+    const request = new Request(url.href.split("#")[0], { signal });
+    return { request, url };
+}
+
 for (const adapter of ["react", "tanstack-start"]) {
     const createUtils = (f, runtimeConfigs) =>
         adapter === "react"
@@ -381,7 +387,7 @@ for (const adapter of ["react", "tanstack-start"]) {
             : f.createUtils(undefined, runtimeConfigs);
     const enforceLogin = utils =>
         adapter === "react"
-            ? utils.enforceLogin({ request: new Request("https://app.test/private") })
+            ? utils.enforceLogin(reactRouterArgs("/private"), async () => {})
             : utils.enforceLogin(navigation());
 
     test(`${adapter}: startAuthorization defaults to the pending loader destination`, async () => {
@@ -402,7 +408,7 @@ for (const adapter of ["react", "tanstack-start"]) {
             assert.equal(f.record.tokens.at(-1).returnToUrl, "/explicit");
         };
         if (adapter === "react") {
-            await utils.enforceLogin({ request: new Request(url) }, loader);
+            await utils.enforceLogin(reactRouterArgs(url), loader);
         } else {
             await enforceLogin(utils);
             await loader();
@@ -470,16 +476,44 @@ for (const adapter of ["react", "tanstack-start"]) {
     }
 }
 
-test("react: a direct visit with a fragment keeps the full browser URL for login", async () => {
-    const f = fixture({ loggedIn: false });
-    const { enforceLogin } = f.createReactUtils();
-    f.window.location.href = "https://app.test/private#security";
-    const request = new Request("https://app.test/private");
+for (const [browserPath, routerPath] of [
+    ["/private#security", "/private#security"],
+    ["/private?q=two%20words#security", "/private?q=two+words#security"],
+    ["/private?flag", "/private?flag="]
+]) {
+    test(`react: a direct visit to ${browserPath} keeps the full browser URL for login`, async () => {
+        const f = fixture({ loggedIn: false });
+        const { enforceLogin } = f.createReactUtils();
+        f.window.location.href = "https://app.test" + browserPath;
+        const args = reactRouterArgs(routerPath);
 
-    void enforceLogin({ request }, async () => assert.fail("Protected loader ran before login"));
-    await tick();
-    assert.equal(f.record.login[0].doesCurrentHrefEnforceLogin, true);
-    assert.equal(f.record.login[0].returnToUrl, undefined);
+        void enforceLogin(args, async () => assert.fail("Protected loader ran before login"));
+        await tick();
+        assert.equal(f.record.login[0].doesCurrentHrefEnforceLogin, true);
+        assert.equal(f.record.login[0].returnToUrl, undefined);
+    });
+}
+
+test("react: middleware distinguishes a literal plus from a space in the query", async () => {
+    const f = fixture();
+    const { getOidc, enforceLogin } = f.createReactUtils();
+    const oidc = await getOidc();
+    f.window.location.href = "https://app.test/private?q=two%20words";
+    await enforceLogin(reactRouterArgs("/private?q=two%2Bwords"), async () => {
+        oidc.startAuthorization();
+        assert.equal(f.record.authorization.returnToUrl, "https://app.test/private?q=two%2Bwords");
+    });
+});
+
+test("react: middleware distinguishes a new fragment on the current page", async () => {
+    const f = fixture();
+    const { getOidc, enforceLogin } = f.createReactUtils();
+    const oidc = await getOidc();
+    f.window.location.href = "https://app.test/private#profile";
+    await enforceLogin(reactRouterArgs("/private#security"), async () => {
+        oidc.startAuthorization();
+        assert.equal(f.record.authorization.returnToUrl, "https://app.test/private#security");
+    });
 });
 
 test("react: Back from step-up cancels the pending React Router loader and clears its destination", async t => {
@@ -509,9 +543,9 @@ test("react: Back from step-up cancels the pending React Router loader and clear
         window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
     let pops = 0;
     window.addEventListener("popstate", () => pops++);
-    void router.navigate("/private");
+    void router.navigate("/private?tab=profile#security");
     await tick();
-    assert.equal(f.record.authorization.returnToUrl, "https://app.test/private");
+    assert.equal(f.record.authorization.returnToUrl, "https://app.test/private?tab=profile#security");
     assert.equal(history.pushState, pushState);
     assert.equal(history.replaceState, replaceState);
     assert.equal(router.state.navigation.state, "loading");
@@ -531,22 +565,22 @@ test("react: abort and late middleware completion cannot clear a newer navigatio
     const oidc = await getOidc();
     const first = deferred();
     const controller = new AbortController();
-    const request = new Request("https://app.test/first", { signal: controller.signal });
-    const pending = enforceLogin({ request }, () => first.promise);
+    const args = reactRouterArgs("/first#section", controller.signal);
+    const pending = enforceLogin(args, () => first.promise);
     await tick();
     await oidc.getAccessToken();
-    assert.equal(f.record.tokens.at(-1).returnToUrl, request.url);
+    assert.equal(f.record.tokens.at(-1).returnToUrl, args.url.href);
     controller.abort();
     oidc.startAuthorization();
     assert.equal(f.record.authorization.returnToUrl, undefined);
 
-    const second = new Request("https://app.test/second");
+    const second = reactRouterArgs("/second");
     await assert.rejects(
-        enforceLogin({ request: second }, async () => {
+        enforceLogin(second, async () => {
             first.resolve();
             await pending;
             oidc.startAuthorization();
-            assert.equal(f.record.authorization.returnToUrl, second.url);
+            assert.equal(f.record.authorization.returnToUrl, second.url.href);
             throw new Error("loader failed");
         }),
         /loader failed/
@@ -559,13 +593,13 @@ test("react: fetcher requests do not set a pending destination", async () => {
     const f = fixture();
     const { getOidc, enforceLogin } = f.createReactUtils();
     const oidc = await getOidc();
-    const request = new Request("https://app.test/resource");
+    const args = reactRouterArgs("/resource");
     const check = async () => {
         oidc.startAuthorization();
         assert.equal(f.record.authorization.returnToUrl, undefined);
     };
-    await enforceLogin({ request, unstable_initiator: "fetcher" }, check);
-    await enforceLogin({ request, initiator: "fetcher" }, check);
+    await enforceLogin({ ...args, unstable_initiator: "fetcher" }, check);
+    await enforceLogin({ ...args, initiator: "fetcher" }, check);
 });
 
 test("react: TanStack browser history commits the destination before protected loaders run", async () => {

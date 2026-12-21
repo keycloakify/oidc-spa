@@ -149,15 +149,14 @@ export type OidcSpaUtils<User, IsClientOnly extends boolean = false> = {
     useOidc: UseOidc<User, IsClientOnly>;
     getOidc: GetOidc<User>;
     /**
-     * This is an utility for React Router Framework/Data Mode or TanStack Router/Start.
-     * If you are using an other routing library, use the withLoginEnforced HOC.
+     * Protects routes in React Router 7.15+ (Framework or Data Mode) and TanStack Router/Start.
+     * For other routers or React Router Declarative Mode, use the `withLoginEnforced` HOC.
      *
      * Use `export const clientMiddleware = [enforceLogin]` in React Router Framework Mode,
      * `middleware: [enforceLogin]` in Data Mode, or `beforeLoad: enforceLogin` in TanStack Router.
      *
      * If you write your own React Router middleware, call `await enforceLogin(args, next)`.
      * This keeps the destination available to authorization requests in loaders and actions.
-     * With `await enforceLogin(args)` alone, that scope ends when the guard returns.
      *
      * Resolves once the user is ready and any downstream middleware has completed.
      * Redirecting to the identity provider leaves the promise pending.
@@ -182,7 +181,8 @@ export type TanStackRouterBeforeLoadContextOptionsLike = {
 };
 
 export type ReactRouterClientDataFunctionArgsLike = {
-    request: Pick<Request, "url" | "signal">;
+    request: Pick<Request, "signal">;
+    url: URL;
     unstable_initiator?: string;
     initiator?: string;
 };

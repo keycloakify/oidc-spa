@@ -907,41 +907,44 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                 }
             }
 
-            const isFetcherInitiator = (() => {
-                for (const initiator of [
-                    clientDataFunctionArgs.initiator,
-                    clientDataFunctionArgs.unstable_initiator
-                ]) {
-                    if (initiator === undefined) {
-                        continue;
+            const routingCtx:
+                | { isFetcherInitiator: true }
+                | { isFetcherInitiator: false; returnToUrl: string; isUrlAlreadyReplaced: boolean } =
+                (() => {
+                    if (
+                        (clientDataFunctionArgs.initiator ??
+                            clientDataFunctionArgs.unstable_initiator) === "fetcher"
+                    ) {
+                        return { isFetcherInitiator: true };
                     }
-                    return initiator === "fetcher";
-                }
-                return false;
-            })();
 
-            const isUrlAlreadyReplaced = (() => {
-                const normalize = (url: string) => {
-                    const url_obj = new URL(url);
+                    const returnToUrl = clientDataFunctionArgs.url.href;
 
-                    url_obj.pathname = url_obj.pathname.replace(/\/$/, "");
-                    // React Router omits the fragment from request.url.
-                    url_obj.hash = "";
+                    const isUrlAlreadyReplaced = (() => {
+                        const normalize = (url: string) => {
+                            const url_obj = new URL(url);
 
-                    return url_obj.href;
-                };
+                            url_obj.pathname = url_obj.pathname.replace(/\/$/, "");
+                            // React Router serializes the query with URLSearchParams (e.g. %20 becomes +).
+                            url_obj.search = url_obj.searchParams.toString();
 
-                return normalize(location.href) === normalize(request.url);
-            })();
+                            return url_obj.href;
+                        };
+
+                        return normalize(window.location.href) === normalize(returnToUrl);
+                    })();
+
+                    return { isFetcherInitiator: false, returnToUrl, isUrlAlreadyReplaced };
+                })();
 
             let pendingNavigation_cleanup: (() => void) | undefined = undefined;
 
             track_pending_navigation: {
-                if (isFetcherInitiator) {
+                if (routingCtx.isFetcherInitiator) {
                     break track_pending_navigation;
                 }
 
-                if (isUrlAlreadyReplaced) {
+                if (routingCtx.isUrlAlreadyReplaced) {
                     break track_pending_navigation;
                 }
 
@@ -957,7 +960,7 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                     request.signal.removeEventListener("abort", cleanup);
                 };
 
-                pendingNavigation = { returnToUrl: request.url, cleanup };
+                pendingNavigation = { returnToUrl: routingCtx.returnToUrl, cleanup };
 
                 const onPageShow = (event: PageTransitionEvent) => {
                     if (!event.persisted) {
@@ -979,20 +982,20 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
             try {
                 if (!ctx.isUserLoggedIn) {
                     const paramsOfLogin = (() => {
-                        if (isFetcherInitiator) {
+                        if (routingCtx.isFetcherInitiator) {
                             return {
                                 doesCurrentHrefEnforceLogin: false
                             };
                         }
 
-                        if (isUrlAlreadyReplaced) {
+                        if (routingCtx.isUrlAlreadyReplaced) {
                             return {
                                 doesCurrentHrefEnforceLogin: true
                             };
                         }
 
                         return {
-                            returnToUrl: request.url,
+                            returnToUrl: routingCtx.returnToUrl,
                             doesCurrentHrefEnforceLogin: false
                         };
                     })();

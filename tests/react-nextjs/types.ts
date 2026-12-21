@@ -59,13 +59,16 @@ export async function checkTypes() {
 
     utils.enforceLogin satisfies MiddlewareFunction;
     await utils.enforceLogin({
-        location: { href: "/private" },
         cause: "enter",
         abortController: new AbortController()
     });
-    await utils.enforceLogin({ request: new Request("https://app.test/private") });
+    const url = new URL("https://app.test/private#security");
+    const request = { signal: new AbortController().signal };
+    await utils.enforceLogin({ request, url }, async () => {});
+    // @ts-expect-error React Router must supply the full destination URL
+    await utils.enforceLogin({ request }, async () => {});
     // @ts-expect-error React Router always supplies a cancellation signal
-    await utils.enforceLogin({ request: { url: "https://app.test/private" } });
+    await utils.enforceLogin({ request: {}, url }, async () => {});
     const Guarded = utils.withLoginEnforced({
         component: (props: { greeting: string }) => props.greeting,
         errorComponent: ({ oidcInitializationError }) => {

@@ -518,11 +518,15 @@ test("Back from login cancels the pending React Router navigation on bfcache res
         location: new URL("https://app.test/"),
         history: { state: { idx: 1, usr: { from: "home" } } }
     });
+    const loginDestinations = [];
     const { oidcSpa } = load(source, {
         process,
         window,
         navigator: {},
-        login: () => new Promise(() => {}),
+        login: ({ returnToUrl }) => {
+            loginDestinations.push(returnToUrl);
+            return new Promise(() => {});
+        },
         PopStateEvent: class extends Event {
             constructor(type, { state }) {
                 super(type);
@@ -540,12 +544,7 @@ test("Back from login cancels the pending React Router navigation on bfcache res
             { path: "/" },
             {
                 path: "/todos",
-                middleware: [
-                    async (args, next) => {
-                        await enforceLogin(args);
-                        await next();
-                    }
-                ],
+                middleware: [enforceLogin],
                 loader: () => ++protectedLoads
             }
         ],
@@ -554,8 +553,9 @@ test("Back from login cancels the pending React Router navigation on bfcache res
     t.after(() => router.dispose());
 
     for (let attempt = 0; attempt < 2; attempt++) {
-        void router.navigate("/todos");
+        void router.navigate("/todos#foo=bar");
         await new Promise(resolve => setImmediate(resolve));
+        assert.equal(loginDestinations[attempt], "https://app.test/todos#foo=bar");
         window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
         assert.equal(router.state.navigation.location.pathname, "/todos");
         window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
