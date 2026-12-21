@@ -45,7 +45,7 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                       ui_locales: "en",
                       "color-scheme": "dark"
                   },
-        debugLogs: false
+        debugLogs: true
     }))
     .createUtils();
 

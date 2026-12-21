@@ -14,18 +14,8 @@ export async function clientLoader() {
 export default function AccountPage() {
     const { hasSecondFactor } = useLoaderData<typeof clientLoader>();
 
-    const { user, issuerUri, clientId, validRedirectUri, startAuthorization, authorizationResult } =
-        useOidc({ assert: "user logged in" });
-
-    const keycloakUtils = createKeycloakUtils({ issuerUri });
-
-    const kcAccountUrl = keycloakUtils.getAccountUrl({
-        clientId,
-        // NOTE: This is so that, the link in the account console
-        // "back to myapp" returns to the account page.
-        // For this to work, you need to add the url of this page to the list
-        // of Valid Redirect URI.
-        validRedirectUri: href("/account")
+    const { user, issuerUri, clientId, startAuthorization, authorizationResult } = useOidc({
+        assert: "user logged in"
     });
 
     const is2FASetupSuccess = (() => {
@@ -112,8 +102,22 @@ export default function AccountPage() {
                     <a
                         className="button"
                         href={(() => {
+                            const keycloakUtils = createKeycloakUtils({ issuerUri });
+
+                            const kcAccountUrl = keycloakUtils.getAccountUrl({
+                                clientId,
+                                // NOTE: This is so that, the link in the account console
+                                // "back to myapp" returns to the account page.
+                                // For this to work, you need to add the url of this page to the list
+                                // of Valid Redirect URI.
+                                validRedirectUri: href("/account")
+                            });
+
                             const url = new URL(kcAccountUrl);
                             url.pathname += "/account-security/signing-in";
+
+                            // This is a custom param of our keycloakify account theme.
+                            url.searchParams.set("color-scheme", "dark");
 
                             return url.href;
                         })()}
@@ -139,9 +143,6 @@ export default function AccountPage() {
                     {authorizationResult.response.kc_action_status}
                 </p>
             )}
-            <p>
-                <a href={kcAccountUrl}>Open the Keycloak account console</a>
-            </p>
         </>
     );
 }
