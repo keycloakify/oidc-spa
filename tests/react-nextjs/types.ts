@@ -1,4 +1,5 @@
 import type { ComponentProps } from "react";
+import type { MiddlewareFunction } from "react-router";
 import {
     oidcSpa,
     type OidcSpaUtils,
@@ -56,7 +57,14 @@ export async function checkTypes() {
         assert<Equals<typeof user, User>>;
     }
 
-    await utils.enforceLogin({ location: { href: "/private" }, cause: "enter" });
+    utils.enforceLogin satisfies MiddlewareFunction;
+    await utils.enforceLogin({
+        location: { href: "/private" },
+        cause: "enter",
+        abortController: new AbortController()
+    });
+    await utils.enforceLogin({ request: new Request("https://app.test/private") });
+    // @ts-expect-error React Router always supplies a cancellation signal
     await utils.enforceLogin({ request: { url: "https://app.test/private" } });
     const Guarded = utils.withLoginEnforced({
         component: (props: { greeting: string }) => props.greeting,

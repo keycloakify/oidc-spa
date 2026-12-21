@@ -13,7 +13,8 @@ import type {
     CreateClientUser,
     Oidc_react,
     Oidc,
-    LoaderContext
+    TanStackRouterBeforeLoadContextOptionsLike,
+    ReactRouterClientDataFunctionArgsLike
 } from "./types";
 import { OidcInitializationError } from "../core/OidcInitializationError";
 import { Deferred } from "../tools/Deferred";
@@ -696,7 +697,7 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
             return { useOidc };
         })();
 
-        let returnToUrl_temporaryOverride: string | undefined = undefined;
+        let pendingNavigation: { returnToUrl: string; cleanup: () => void } | undefined;
 
         const { getOidc } = (() => {
             let oidc_cached: Oidc<User> | undefined = undefined;
@@ -786,17 +787,13 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                         startAuthorization: params =>
                             oidc.startAuthorization({
                                 ...params,
-                                returnToUrl: params?.returnToUrl ?? returnToUrl_temporaryOverride
+                                returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
                             }),
-                        getTokens: params => {
-                            if (params === undefined) {
-                                return oidc.getTokens();
-                            }
-                            return oidc.getTokens({
+                        getTokens: params =>
+                            oidc.getTokens({
                                 ...params,
-                                returnToUrl: params.returnToUrl ?? returnToUrl_temporaryOverride
-                            });
-                        },
+                                returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
+                            }),
                         getAccessToken: async (params): Promise<string> => {
                             const { accessToken } = await oidc_proxy.getTokens(params);
                             return accessToken;
@@ -812,7 +809,12 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
             return { getOidc };
         })();
 
-        async function enforceLogin(loaderContext: LoaderContext): Promise<void | never> {
+        async function enforceLogin(
+            beforeLoadContextOptionsOrClientDataFunctionArgs:
+                | TanStackRouterBeforeLoadContextOptionsLike
+                | ReactRouterClientDataFunctionArgsLike,
+            next?: () => Promise<unknown>
+        ): Promise<void | never> {
             if (!isBrowser) {
                 throw new Error(
                     [
@@ -822,28 +824,36 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                 );
             }
 
-            const loaderContext_discriminated:
-                | { routingLibrary: "TanStack Router"; loaderContext: LoaderContext.TanStackRouterLike }
-                | { routingLibrary: "React Router"; loaderContext: LoaderContext.ReactRouterLike } =
-                "location" in loaderContext
-                    ? {
-                          routingLibrary: "TanStack Router",
-                          loaderContext
-                      }
-                    : {
-                          routingLibrary: "React Router",
-                          loaderContext
-                      };
-
             triggerClientInitializationIfNotAlreadyDone();
+
+            if (next === undefined) {
+                assert(
+                    "cause" in beforeLoadContextOptionsOrClientDataFunctionArgs,
+                    "oidc-spa: enforceLogin usage error"
+                );
+                const beforeLoadContextOptions = beforeLoadContextOptionsOrClientDataFunctionArgs;
+                return enforceLogin_tanstackRouter(beforeLoadContextOptions);
+            } else {
+                assert(
+                    "request" in beforeLoadContextOptionsOrClientDataFunctionArgs,
+                    "oidc-spa: enforceLogin usage error"
+                );
+                const clientDataFunctionArgs = beforeLoadContextOptionsOrClientDataFunctionArgs;
+                return enforceLogin_reactRouter(clientDataFunctionArgs, next);
+            }
+        }
+
+        async function enforceLogin_tanstackRouter(
+            beforeLoadContextOptions: TanStackRouterBeforeLoadContextOptionsLike
+        ): Promise<void | never> {
+            const { abortController } = beforeLoadContextOptions;
 
             const ctx = await dClientCtx.pr;
 
+            abortController.signal.throwIfAborted();
+
             if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
-                if (
-                    loaderContext_discriminated.routingLibrary === "TanStack Router" &&
-                    loaderContext_discriminated.loaderContext.cause === "preload"
-                ) {
+                if (beforeLoadContextOptions.cause === "preload") {
                     throw new Error(
                         [
                             "oidc-spa: User is not yet logged in.",
@@ -862,87 +872,144 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                 }
             }
 
-            const returnToUrl = (() => {
-                switch (loaderContext_discriminated.routingLibrary) {
-                    case "TanStack Router":
-                        return toFullyQualifiedUrl({
-                            urlish: loaderContext_discriminated.loaderContext.location.href,
-                            doAssertNoQueryParams: false,
-                            rootUrl_fullyQualified: getHomeUrlAndValidRedirectUri().homeUrl
-                        });
-                    case "React Router":
-                        return loaderContext_discriminated.loaderContext.request.url;
-                    default:
-                        assert<Equals<typeof loaderContext_discriminated, never>>(false, "3393220");
+            if (!ctx.isUserLoggedIn) {
+                await ctx.oidc.login({
+                    doesCurrentHrefEnforceLogin: true
+                });
+                assert(false, "333203");
+            }
+
+            const ctx_user = await ctx.dUser.pr;
+            abortController.signal.throwIfAborted();
+
+            if (ctx_user.hasCreateUserThrown) {
+                throw ctx_user.initializationError;
+            }
+        }
+
+        async function enforceLogin_reactRouter(
+            clientDataFunctionArgs: ReactRouterClientDataFunctionArgsLike,
+            next: () => Promise<unknown>
+        ): Promise<void | never> {
+            const { request } = clientDataFunctionArgs;
+
+            const ctx = await dClientCtx.pr;
+
+            request.signal.throwIfAborted();
+
+            if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
+                if (!ctx.doWeHaveOidcInstance) {
+                    throw ctx.oidcInitializationError;
                 }
+
+                if (ctx.oidc.initializationError !== undefined) {
+                    throw ctx.oidc.initializationError;
+                }
+            }
+
+            const isFetcherInitiator = (() => {
+                for (const initiator of [
+                    clientDataFunctionArgs.initiator,
+                    clientDataFunctionArgs.unstable_initiator
+                ]) {
+                    if (initiator === undefined) {
+                        continue;
+                    }
+                    return initiator === "fetcher";
+                }
+                return false;
             })();
 
-            const isUrlAlreadyReplaced =
-                window.location.href.replace(/\/$/, "") === returnToUrl.replace(/\/$/, "");
+            const isUrlAlreadyReplaced = (() => {
+                const normalize = (url: string) => {
+                    const url_obj = new URL(url);
 
-            if (!ctx.isUserLoggedIn) {
-                // Back from login can restore the public page from bfcache with React Router
-                // still awaiting login(). Replaying the current history entry cancels that
-                // navigation without letting the protected loader run or reloading the page.
+                    url_obj.pathname = url_obj.pathname.replace(/\/$/, "");
+                    // React Router omits the fragment from request.url.
+                    url_obj.hash = "";
+
+                    return url_obj.href;
+                };
+
+                return normalize(location.href) === normalize(request.url);
+            })();
+
+            let pendingNavigation_cleanup: (() => void) | undefined = undefined;
+
+            track_pending_navigation: {
+                if (isFetcherInitiator) {
+                    break track_pending_navigation;
+                }
+
+                if (isUrlAlreadyReplaced) {
+                    break track_pending_navigation;
+                }
+
+                pendingNavigation?.cleanup();
+
+                const cleanup = () => {
+                    // A superseded middleware can finish after the next navigation has started.
+                    if (pendingNavigation?.cleanup !== cleanup) {
+                        return;
+                    }
+                    pendingNavigation = undefined;
+                    window.removeEventListener("pageshow", onPageShow);
+                    request.signal.removeEventListener("abort", cleanup);
+                };
+
+                pendingNavigation = { returnToUrl: request.url, cleanup };
+
                 const onPageShow = (event: PageTransitionEvent) => {
                     if (!event.persisted) {
                         return;
                     }
-                    window.removeEventListener("pageshow", onPageShow);
+                    // Back from the identity provider can restore React Router still awaiting
+                    // login or a loader's authorization redirect. Replay the current history
+                    // entry to cancel that navigation without reloading the restored page.
+                    cleanup();
                     window.dispatchEvent(new PopStateEvent("popstate", { state: window.history.state }));
                 };
-                if (
-                    loaderContext_discriminated.routingLibrary === "React Router" &&
-                    !isUrlAlreadyReplaced
-                ) {
-                    const { signal } = loaderContext_discriminated.loaderContext.request;
-                    window.addEventListener("pageshow", onPageShow, { signal });
-                }
 
-                try {
-                    await ctx.oidc.login({
-                        returnToUrl,
-                        doesCurrentHrefEnforceLogin: isUrlAlreadyReplaced
-                    });
+                window.addEventListener("pageshow", onPageShow);
+                request.signal.addEventListener("abort", cleanup);
+
+                pendingNavigation_cleanup = cleanup;
+            }
+
+            try {
+                if (!ctx.isUserLoggedIn) {
+                    const paramsOfLogin = (() => {
+                        if (isFetcherInitiator) {
+                            return {
+                                doesCurrentHrefEnforceLogin: false
+                            };
+                        }
+
+                        if (isUrlAlreadyReplaced) {
+                            return {
+                                doesCurrentHrefEnforceLogin: true
+                            };
+                        }
+
+                        return {
+                            returnToUrl: request.url,
+                            doesCurrentHrefEnforceLogin: false
+                        };
+                    })();
+                    await ctx.oidc.login(paramsOfLogin);
                     assert(false, "333203");
-                } finally {
-                    window.removeEventListener("pageshow", onPageShow);
-                }
-            }
-
-            set_temporaryReturnToUrl: {
-                if (isUrlAlreadyReplaced) {
-                    break set_temporaryReturnToUrl;
                 }
 
-                returnToUrl_temporaryOverride = returnToUrl;
-
-                const history_pushState = history.pushState;
-                const history_replaceState = history.replaceState;
-
-                const onNavigated = () => {
-                    history.pushState = history_pushState;
-                    history.replaceState = history_replaceState;
-                    returnToUrl_temporaryOverride = undefined;
-                };
-
-                history.pushState = function pushState(...args) {
-                    onNavigated();
-                    return history_pushState.call(history, ...args);
-                };
-
-                history.replaceState = function replaceState(...args) {
-                    onNavigated();
-                    return history_replaceState.call(history, ...args);
-                };
-            }
-
-            {
                 const ctx_user = await ctx.dUser.pr;
+                request.signal.throwIfAborted();
 
                 if (ctx_user.hasCreateUserThrown) {
                     throw ctx_user.initializationError;
                 }
+
+                await next();
+            } finally {
+                pendingNavigation_cleanup?.();
             }
         }
 

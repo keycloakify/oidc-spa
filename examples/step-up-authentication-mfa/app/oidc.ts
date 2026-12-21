@@ -36,9 +36,8 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
         mode: "real",
         issuerUri: import.meta.env.VITE_KEYCLOAK_ISSUER_URI!,
         clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID!,
-        autoLogout_returnToUrl: `${href("/inactivity-logout")}?return_url=${encodeURIComponent(
-            location.href
-        )}`,
+        autoLogout_returnToUrl: () =>
+            `${href("/inactivity-logout")}?return_url=${encodeURIComponent(location.href)}`,
         authorizationParams: ({ isNonInteractive }) =>
             isNonInteractive
                 ? {}
@@ -46,7 +45,7 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                       ui_locales: "en",
                       "color-scheme": "dark"
                   },
-        debugLogs: true
+        debugLogs: false
     }))
     .createUtils();
 

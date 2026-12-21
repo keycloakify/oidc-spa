@@ -148,7 +148,27 @@ export namespace RuntimeConfigs {
 export type OidcSpaUtils<User, IsClientOnly extends boolean = false> = {
     useOidc: UseOidc<User, IsClientOnly>;
     getOidc: GetOidc<User>;
-    enforceLogin: (loaderContext: LoaderContext) => Promise<void | never>;
+    /**
+     * This is an utility for React Router Framework/Data Mode or TanStack Router/Start.
+     * If you are using an other routing library, use the withLoginEnforced HOC.
+     *
+     * Use `export const clientMiddleware = [enforceLogin]` in React Router Framework Mode,
+     * `middleware: [enforceLogin]` in Data Mode, or `beforeLoad: enforceLogin` in TanStack Router.
+     *
+     * If you write your own React Router middleware, call `await enforceLogin(args, next)`.
+     * This keeps the destination available to authorization requests in loaders and actions.
+     * With `await enforceLogin(args)` alone, that scope ends when the guard returns.
+     *
+     * Resolves once the user is ready and any downstream middleware has completed.
+     * Redirecting to the identity provider leaves the promise pending.
+     */
+    enforceLogin: {
+        (beforeLoadContextOptions: TanStackRouterBeforeLoadContextOptionsLike): Promise<void | never>;
+        (
+            clientDataFunctionArgs: ReactRouterClientDataFunctionArgsLike,
+            next: () => Promise<unknown>
+        ): Promise<void | never>;
+    };
     withLoginEnforced: <Props extends Record<string, unknown>>(params: {
         component: ComponentType<Props>;
         errorComponent?: ComponentType<{ oidcInitializationError: OidcInitializationError }>;
@@ -156,23 +176,16 @@ export type OidcSpaUtils<User, IsClientOnly extends boolean = false> = {
     }) => (props: Props) => ReactNode;
 };
 
-export type LoaderContext = LoaderContext.TanStackRouterLike | LoaderContext.ReactRouterLike;
+export type TanStackRouterBeforeLoadContextOptionsLike = {
+    cause: "preload" | string;
+    abortController: AbortController;
+};
 
-export namespace LoaderContext {
-    export type TanStackRouterLike = {
-        cause: "preload" | string;
-        location: {
-            href: string;
-        };
-    };
-
-    export type ReactRouterLike = {
-        request: {
-            url: string;
-            signal?: AbortSignal;
-        };
-    };
-}
+export type ReactRouterClientDataFunctionArgsLike = {
+    request: Pick<Request, "url" | "signal">;
+    unstable_initiator?: string;
+    initiator?: string;
+};
 
 export type CreateClientUser<User> = (params: {
     isMock: boolean;

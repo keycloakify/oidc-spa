@@ -201,7 +201,19 @@ function fixture({ browser = true, loggedIn = true, envNames = [] } = {}) {
     };
     if (browser)
         Object.assign(context, {
-            window: { location, document, history, setTimeout, clearTimeout },
+            window: Object.assign(new EventTarget(), {
+                location,
+                document,
+                history,
+                setTimeout,
+                clearTimeout
+            }),
+            PopStateEvent: class extends Event {
+                constructor(type, { state }) {
+                    super(type);
+                    this.state = state;
+                }
+            },
             location,
             document,
             navigator: {}
@@ -219,7 +231,14 @@ function fixture({ browser = true, loggedIn = true, envNames = [] } = {}) {
         ...module.exports,
         record,
         control,
+        window: context.window,
         history,
+        createReactUtils(runtimeConfigs = { ...configs, ...configs.client }) {
+            return module.exports.reactSpa
+                .withUser(() => ({}))
+                .withRuntimeConfigs(runtimeConfigs)
+                .createUtils();
+        },
         createUtils(createClientUser = () => ({ displayName: "Alice" }), runtimeConfigs = configs) {
             return module.exports.oidcSpa
                 .withClientUser(createClientUser)
@@ -358,29 +377,37 @@ for (const asynchronous of [false, true]) {
 for (const adapter of ["react", "tanstack-start"]) {
     const createUtils = (f, runtimeConfigs) =>
         adapter === "react"
-            ? f.reactSpa
-                  .withUser(() => ({}))
-                  .withRuntimeConfigs(runtimeConfigs)
-                  .createUtils()
+            ? f.createReactUtils(runtimeConfigs)
             : f.createUtils(undefined, runtimeConfigs);
     const enforceLogin = utils =>
         adapter === "react"
-            ? utils.enforceLogin({ request: { url: "https://app.test/private" } })
+            ? utils.enforceLogin({ request: new Request("https://app.test/private") })
             : utils.enforceLogin(navigation());
 
     test(`${adapter}: startAuthorization defaults to the pending loader destination`, async () => {
         const f = fixture();
         const utils = createUtils(f, adapter === "react" ? { ...configs, ...configs.client } : configs);
         const oidc = await utils.getOidc();
-        await enforceLogin(utils);
-        const target = adapter === "react" ? "/private" : navigation().location.href;
-        oidc.startAuthorization();
-        assert.equal(f.record.authorization.returnToUrl, `https://app.test${target}`);
-        const authorizationParams = { prompt: "login" };
-        oidc.startAuthorization({ authorizationParams, returnToUrl: "/explicit" });
-        assert.equal(f.record.authorization.returnToUrl, "/explicit");
-        assert.equal(f.record.authorization.authorizationParams, authorizationParams);
-        f.history.replaceState();
+        const url = "https://app.test" + (adapter === "react" ? "/private" : navigation().location.href);
+        const loader = async () => {
+            oidc.startAuthorization();
+            assert.equal(f.record.authorization.returnToUrl, url);
+            const authorizationParams = { prompt: "login" };
+            oidc.startAuthorization({ authorizationParams, returnToUrl: "/explicit" });
+            assert.equal(f.record.authorization.returnToUrl, "/explicit");
+            assert.equal(f.record.authorization.authorizationParams, authorizationParams);
+            await oidc.getAccessToken({ scopes: ["resource:api"] });
+            assert.equal(f.record.tokens.at(-1).returnToUrl, url);
+            await oidc.getTokens({ returnToUrl: "/explicit" });
+            assert.equal(f.record.tokens.at(-1).returnToUrl, "/explicit");
+        };
+        if (adapter === "react") {
+            await utils.enforceLogin({ request: new Request(url) }, loader);
+        } else {
+            await enforceLogin(utils);
+            await loader();
+            f.history.replaceState();
+        }
         oidc.startAuthorization();
         assert.equal(f.record.authorization.returnToUrl, undefined);
     });
@@ -442,6 +469,165 @@ for (const adapter of ["react", "tanstack-start"]) {
         });
     }
 }
+
+test("react: a direct visit with a fragment keeps the full browser URL for login", async () => {
+    const f = fixture({ loggedIn: false });
+    const { enforceLogin } = f.createReactUtils();
+    f.window.location.href = "https://app.test/private#security";
+    const request = new Request("https://app.test/private");
+
+    void enforceLogin({ request }, async () => assert.fail("Protected loader ran before login"));
+    await tick();
+    assert.equal(f.record.login[0].doesCurrentHrefEnforceLogin, true);
+    assert.equal(f.record.login[0].returnToUrl, undefined);
+});
+
+test("react: Back from step-up cancels the pending React Router loader and clears its destination", async t => {
+    const { createBrowserRouter } = await import("react-router");
+    const f = fixture();
+    const { getOidc, enforceLogin } = f.createReactUtils();
+    const oidc = await getOidc();
+    const { window, history } = f;
+    history.state = { idx: 1 };
+    const { pushState, replaceState } = history;
+    const router = createBrowserRouter(
+        [
+            { path: "/public" },
+            {
+                path: "/private",
+                middleware: [enforceLogin],
+                loader() {
+                    oidc.startAuthorization();
+                    return new Promise(() => {});
+                }
+            }
+        ],
+        { window, hydrationData: {} }
+    );
+    t.after(() => router.dispose());
+    const restore = () =>
+        window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+    let pops = 0;
+    window.addEventListener("popstate", () => pops++);
+    void router.navigate("/private");
+    await tick();
+    assert.equal(f.record.authorization.returnToUrl, "https://app.test/private");
+    assert.equal(history.pushState, pushState);
+    assert.equal(history.replaceState, replaceState);
+    assert.equal(router.state.navigation.state, "loading");
+    restore();
+    await tick();
+    assert.equal(router.state.navigation.state, "idle");
+    assert.equal(router.state.location.pathname, "/public");
+    oidc.startAuthorization();
+    assert.equal(f.record.authorization.returnToUrl, undefined);
+    restore();
+    assert.equal(pops, 1);
+});
+
+test("react: abort and late middleware completion cannot clear a newer navigation", async () => {
+    const f = fixture();
+    const { getOidc, enforceLogin } = f.createReactUtils();
+    const oidc = await getOidc();
+    const first = deferred();
+    const controller = new AbortController();
+    const request = new Request("https://app.test/first", { signal: controller.signal });
+    const pending = enforceLogin({ request }, () => first.promise);
+    await tick();
+    await oidc.getAccessToken();
+    assert.equal(f.record.tokens.at(-1).returnToUrl, request.url);
+    controller.abort();
+    oidc.startAuthorization();
+    assert.equal(f.record.authorization.returnToUrl, undefined);
+
+    const second = new Request("https://app.test/second");
+    await assert.rejects(
+        enforceLogin({ request: second }, async () => {
+            first.resolve();
+            await pending;
+            oidc.startAuthorization();
+            assert.equal(f.record.authorization.returnToUrl, second.url);
+            throw new Error("loader failed");
+        }),
+        /loader failed/
+    );
+    oidc.startAuthorization();
+    assert.equal(f.record.authorization.returnToUrl, undefined);
+});
+
+test("react: fetcher requests do not set a pending destination", async () => {
+    const f = fixture();
+    const { getOidc, enforceLogin } = f.createReactUtils();
+    const oidc = await getOidc();
+    const request = new Request("https://app.test/resource");
+    const check = async () => {
+        oidc.startAuthorization();
+        assert.equal(f.record.authorization.returnToUrl, undefined);
+    };
+    await enforceLogin({ request, unstable_initiator: "fetcher" }, check);
+    await enforceLogin({ request, initiator: "fetcher" }, check);
+});
+
+test("react: TanStack browser history commits the destination before protected loaders run", async () => {
+    const f = fixture();
+    const { getOidc, enforceLogin } = f.createReactUtils();
+    const oidc = await getOidc();
+    const { window, history } = f;
+    history.pushState = history.replaceState = (state, _, url) => {
+        history.state = state;
+        if (url) window.location.href = new URL(url, window.location).href;
+    };
+
+    // Exercise the browser build and its real history scheduling inside the fixture.
+    const { outputFiles } = await build({
+        stdin: {
+            contents:
+                'export { createRouter, createRootRoute, createRoute } from "@tanstack/react-router"',
+            resolveDir: repo
+        },
+        bundle: true,
+        platform: "browser",
+        define: { "process.env.NODE_ENV": '"production"' },
+        format: "cjs",
+        write: false
+    });
+    const module = { exports: {} };
+    runInNewContext(outputFiles[0].text, {
+        module,
+        window,
+        self: window,
+        document: window.document,
+        URL,
+        URLSearchParams,
+        AbortController,
+        Response,
+        setTimeout,
+        clearTimeout,
+        queueMicrotask,
+        console
+    });
+    const { createRouter, createRootRoute, createRoute } = module.exports;
+    const root = createRootRoute();
+    const observed = [];
+    const route = createRoute({
+        getParentRoute: () => root,
+        path: "/private",
+        beforeLoad: enforceLogin,
+        loader({ cause }) {
+            oidc.startAuthorization();
+            observed.push([cause, window.location.pathname, f.record.authorization.returnToUrl]);
+            return null;
+        }
+    });
+    const router = createRouter({ routeTree: root.addChildren([route]), defaultPreloadStaleTime: 0 });
+    router.history.subscribe(router.load);
+    await router.preloadRoute({ to: "/private" });
+    await router.navigate({ to: "/private" });
+    assert.deepEqual(observed, [
+        ["preload", "/public", undefined],
+        ["enter", "/private", undefined]
+    ]);
+});
 
 test("failure to retrieve server environment settles client initialization", async () => {
     const f = fixture({ envNames: ["ISSUER"] });

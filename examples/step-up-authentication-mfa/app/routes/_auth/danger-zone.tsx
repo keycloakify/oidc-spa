@@ -1,8 +1,7 @@
 import { Form, redirect, useNavigation, href } from "react-router";
-import type { Route } from "./+types/danger-zone";
 import { getOidc, fetchWithAuth } from "~/oidc";
 
-export async function clientLoader({ request }: Route.ClientLoaderArgs) {
+export async function clientLoader() {
     const oidc = await getOidc({ assert: "user logged in" });
     const user = await oidc.getUser();
 
