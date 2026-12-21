@@ -13,13 +13,14 @@ const stubs = {
         export class UserManager {
             constructor(settings) { this.settings = settings; }
             async signinRedirectCallback() { return fixture.tokensFor(this.settings); }
+            async signinRedirect({ state }) { fixture.redirects.push(state.rootRelativeReturnToUrl); }
         }
         export class WebStorageStateStore {}
         export class InMemoryWebStorage {}
     `,
     "./loginSilent": `
         export const createLoginSilent = () => ({
-            loginSilent: async () => ({
+            loginSilent: async () => fixture.renewal ?? ({
                 outcome: "got auth response from iframe",
                 authResponse: { state: "fixture-state", code: "fixture-code" }
             })
@@ -89,6 +90,7 @@ function load() {
     const activityListeners = new Set();
     const fixture = {
         activityListeners,
+        redirects: [],
         tokensFor: ({ scope }) => ({
             accessToken: `token:${scope}`,
             accessTokenExpirationTime: Date.now() + 3_600_000,
@@ -105,7 +107,7 @@ function load() {
     };
     const module = { exports: {} };
     const location = new URL("https://app.test/");
-    const document = { cookie: "", addEventListener() {} };
+    const document = { cookie: "", visibilityState: "visible", addEventListener() {} };
     runInNewContext(outputFiles[0].text, {
         module,
         require: createRequire(import.meta.url),
@@ -178,6 +180,7 @@ function load() {
     return {
         create,
         advance,
+        fixture,
         activityListeners,
         setInactive: () => {
             for (const listener of activityListeners) {
@@ -221,6 +224,62 @@ test("one client shares raw ticks while each instance applies its own warning th
     browser.setInactive();
     await browser.advance(1_000);
     assert.equal(followerStates.length, count);
+});
+
+test("a token request starting renewal keeps its return URL on foreground fallback", async () => {
+    const browser = load();
+    const oidc = await browser.create();
+    const tokens = oidc.getTokens();
+    await browser.advance(0);
+    Object.assign(await tokens, {
+        accessTokenExpirationTime: Date.now() + 10_000,
+        issuedAtTime: Date.now() - 60_000
+    });
+    browser.fixture.renewal = { outcome: "other error", error: new Error("Session expired") };
+    void oidc.getAccessToken({ returnToUrl: "/vault?tab=files#private" });
+    await browser.advance(0);
+    assert.deepEqual(browser.fixture.redirects, ["/vault?tab=files#private"]);
+});
+
+test("a background request cannot erase the destination of a shared renewal", async () => {
+    const browser = load();
+    const oidc = await browser.create();
+    browser.fixture.renewal = { outcome: "other error", error: new Error("Session expired") };
+    void oidc.renewTokens();
+    void oidc.getTokens({ returnToUrl: "/first" });
+    void oidc.getAccessToken({ returnToUrl: "/second" });
+    void oidc.getTokens();
+    await browser.advance(0);
+    assert.deepEqual(browser.fixture.redirects, ["/second"]);
+});
+
+test("a scoped request joins a renewal started during the clock check", async () => {
+    const browser = load();
+    const oidc = await browser.create();
+    const scopes = ["resource:vault"];
+    const vault = await browser.create({ scopes });
+    const renewal = Promise.withResolvers();
+    browser.fixture.renewal = renewal.promise;
+    void vault.getTokens({ returnToUrl: "/vault" });
+    void vault.renewTokens();
+    await browser.advance(0);
+    void oidc.getAccessToken({ scopes });
+    await browser.advance(0);
+    renewal.resolve({ outcome: "other error", error: new Error("Session expired") });
+    await browser.advance(0);
+    assert.deepEqual(browser.fixture.redirects, ["/vault"]);
+});
+
+test("a completed renewal leaves no destination for the next renewal", async () => {
+    const browser = load();
+    const oidc = await browser.create();
+    const renewal = oidc.renewTokens();
+    await oidc.getTokens({ returnToUrl: "/previous" });
+    await renewal;
+    browser.fixture.renewal = { outcome: "other error", error: new Error("Session expired") };
+    void oidc.renewTokens();
+    await browser.advance(0);
+    assert.deepEqual(browser.fixture.redirects, ["/"]);
 });
 
 test("requesting a token with different scopes does not start another logout routine", async () => {

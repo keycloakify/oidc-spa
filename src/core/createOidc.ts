@@ -1378,9 +1378,9 @@ export async function createOidc_nonMemoized<User>(params: {
 
     let prOngoingTokenRenewal: Promise<void> | undefined = undefined;
 
-    let returnToUrl_ifForgroundRedirectRequiredForRenewTokens: string | undefined = undefined;
-
     const { renewTokens } = (() => {
+        let returnToUrl_ifForegroundRedirectRequired: string | undefined;
+
         // NOTE: Cannot throw (or if it does it's our fault)
         async function renewTokens_nonMutexed() {
             const fallbackToForegroundRedirect = async (): Promise<never> => {
@@ -1393,9 +1393,7 @@ export async function createOidc_nonMemoized<User>(params: {
                 try {
                     await loginOrStartAuthorization({
                         action: "login",
-                        returnToUrl:
-                            returnToUrl_ifForgroundRedirectRequiredForRenewTokens ??
-                            window.location.href,
+                        returnToUrl: returnToUrl_ifForegroundRedirectRequired ?? window.location.href,
                         doForceReloadOnBfCache: true,
                         authorizationParams_paramOfLoginOrStartAuthorization: undefined,
                         transformAuthorizationUrl_paramOfLoginOrStartAuthorization: undefined,
@@ -1624,19 +1622,23 @@ export async function createOidc_nonMemoized<User>(params: {
             completeLoginOrRefreshProcess();
         }
 
-        const renewTokens: Oidc.LoggedIn["renewTokens"] = () => {
+        function renewTokens(returnToUrl?: string): Promise<void> {
+            // A navigation can join a background renewal. Only an explicit destination replaces it.
+            if (returnToUrl !== undefined) {
+                returnToUrl_ifForegroundRedirectRequired = returnToUrl;
+            }
+
             if (prOngoingTokenRenewal !== undefined) {
                 return prOngoingTokenRenewal;
             }
 
-            prOngoingTokenRenewal = renewTokens_nonMutexed();
-
-            prOngoingTokenRenewal.then(() => {
+            prOngoingTokenRenewal = renewTokens_nonMutexed().finally(() => {
                 prOngoingTokenRenewal = undefined;
+                returnToUrl_ifForegroundRedirectRequired = undefined;
             });
 
             return prOngoingTokenRenewal;
-        };
+        }
 
         return { renewTokens };
     })();
@@ -1809,7 +1811,7 @@ export async function createOidc_nonMemoized<User>(params: {
                     }
                 });
 
-                const returnToUrl = params_getTokens.returnToUrl ?? window.location.href;
+                const { returnToUrl } = params_getTokens;
 
                 if (!oidc.isUserLoggedIn) {
                     if (oidc.initializationError !== undefined) {
@@ -1827,11 +1829,12 @@ export async function createOidc_nonMemoized<User>(params: {
             }
 
             if (prOngoingTokenRenewal === undefined) {
-                // NOTE: Give a chance to renewOnLocalTimeShift to do it's job
+                // Give renewOnLocalTimeShift a chance to start a renewal.
                 await new Promise<void>(resolve => setTimeout(resolve, 0));
-            } else {
-                returnToUrl_ifForgroundRedirectRequiredForRenewTokens = params_getTokens?.returnToUrl;
-                await prOngoingTokenRenewal;
+            }
+
+            if (prOngoingTokenRenewal !== undefined) {
+                await renewTokens(params_getTokens?.returnToUrl);
             }
 
             renew_tokens: {
@@ -1853,10 +1856,8 @@ export async function createOidc_nonMemoized<User>(params: {
                     }
                 }
 
-                await oidc_loggedIn.renewTokens();
+                await renewTokens(params_getTokens?.returnToUrl);
             }
-
-            returnToUrl_ifForgroundRedirectRequiredForRenewTokens = undefined;
 
             return currentTokens;
         },
@@ -1974,7 +1975,7 @@ export async function createOidc_nonMemoized<User>(params: {
 
             return new Promise<never>(() => {});
         },
-        renewTokens,
+        renewTokens: () => renewTokens(),
         subscribeToTokensChange: onTokenChange => {
             onTokenChanges.add(onTokenChange);
 
