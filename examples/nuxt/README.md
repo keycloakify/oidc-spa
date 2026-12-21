@@ -47,8 +47,10 @@ fields you can destructure, such as `const { autoLogoutState } = useOidc()`. The
 reads the full snapshot to check readiness before mounting its asserted buttons.
 
 Protected pages live under `app/pages/(authenticated)/`, which adds no URL segment.
-They declare `requiresAuth: true`. `app/middleware/auth.global.ts` runs login enforcement
-in the browser and redirects initialization failures to the error page.
+They declare `requiresAuth: true`. In `app/plugins/auth.client.ts`, a Vue Router guard
+calls `enforceLogin(to, router)` and redirects initialization failures to the error page.
+Using a router guard keeps Nuxt's `navigateTo()` working when the user goes Back from
+the login page and the browser restores the app from its back/forward cache.
 `app/app.vue` mounts the inactivity warning for signed-in users on every page.
 
 `nuxt.config.ts` registers `oidc-spa/nuxt-module` in `modules` and configures it through

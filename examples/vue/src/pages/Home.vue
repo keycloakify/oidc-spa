@@ -77,18 +77,18 @@ const sourceUrl = "https://github.com/keycloakify/oidc-spa/blob/main/examples/vu
                         <code>src/pages/authenticated/</code> contains protected pages.
                         <code>src/router.ts</code> groups them under a route with
                         <code>meta.requiresAuth</code>. Its navigation guard calls the
-                        <code>enforceLogin()</code> helper with the destination route before a protected
+                        <code>enforceLogin()</code> helper with the destination and router before a protected
                         page mounts. It catches initialization errors and redirects to a public
                         authentication error page. The root app displays the inactivity warning on every
                         page; home, authentication errors, and inactivity logout remain public.
                     </p>
                     <pre><code>router.beforeEach(async to =&gt; {
     if (to.meta.requiresAuth) {
-        const error = await enforceLogin(to).catch((error: unknown) =&gt; {
-            if (error instanceof OidcInitializationError) return error;
-            throw error;
-        });
-        if (error) return { name: "authentication-error" };
+        try {
+            await enforceLogin(to, router);
+        } catch {
+            return { name: "authentication-error" };
+        }
     }
 });</code></pre>
                 </li>

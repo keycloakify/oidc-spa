@@ -1,4 +1,5 @@
 import type { Signal } from "@angular/core";
+import type { CanActivateFn, CanActivateChildFn } from "@angular/router";
 import type { GetOidc as GetOidc_client } from "../../src/client/types";
 import type { GetOidc as GetOidc_vue } from "../../src/vue/types";
 import type {
@@ -108,6 +109,9 @@ export async function checkTypes() {
     // @ts-expect-error claims are exposed through getTokens()
     imperativeLoggedIn.getDecodedIdToken();
     const utils = base.createUtils();
+    utils.enforceLoginGuard satisfies CanActivateFn;
+    utils.enforceLoginGuard satisfies CanActivateChildFn;
+    // @ts-expect-error Angular supplies the target router state to both guards.
     utils.enforceLoginGuard({} as Parameters<typeof utils.enforceLoginGuard>[0]);
     // @ts-expect-error initialization errors are available on injectOidc()
     base.createUtils().injectOidcInitializationError;

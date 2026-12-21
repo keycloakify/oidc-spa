@@ -98,7 +98,10 @@ export function createCoreController() {
                     controller.tokenRequests.push(params);
                     return tokens;
                 },
-                getAccessToken: async () => tokens.accessToken,
+                getAccessToken: async params => {
+                    controller.tokenRequests.push(params);
+                    return tokens.accessToken;
+                },
                 renewTokens,
                 logout: async params => {
                     controller.logoutParams = params;

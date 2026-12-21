@@ -1,8 +1,10 @@
 # Vue and Nuxt navigation follow-up
 
-While reviewing [Nuxt’s global auth middleware](examples/nuxt/app/middleware/auth.global.ts), you asked whether the recent React Router work on `enforceLogin` could also benefit Vue and Nuxt. In React Router, we used `await next()` to keep the pending destination available to loaders and actions, clean up after navigation, and handle Back from the identity provider without patching browser history.
+**Implemented.** Both examples use `enforceLogin(to, router)`. The [Nuxt example](examples/nuxt/app/plugins/auth.client.ts) registers a Vue Router guard in a client plugin. In testing, Back from login left Nuxt middleware pending and prevented subsequent `navigateTo()` calls from navigating.
 
-The discussion below is preserved as written. No Vue or Nuxt changes were made.
+While reviewing Nuxt’s original global auth middleware, you asked whether the React Router work on `enforceLogin` could also benefit Vue and Nuxt. In React Router, we used `await next()` to keep the pending destination available to loaders and actions, clean up after navigation, and handle Back from the identity provider without patching browser history.
+
+The original discussion is preserved below.
 
 ---
 

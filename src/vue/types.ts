@@ -149,11 +149,27 @@ export namespace RuntimeConfigs {
 export type OidcSpaUtils<User> = {
     useOidc: UseOidc<User>;
     getOidc: GetOidc<User>;
-    enforceLogin: (to: RouteLocationNormalizedGenericLike) => Promise<void | never>;
+    /** Call from a Vue Router navigation guard. In Nuxt, register the guard in a client plugin. */
+    enforceLogin: (to: RouteLocationNormalizedGenericLike, router: RouterLike) => Promise<void | never>;
 };
 
 export type RouteLocationNormalizedGenericLike = {
     fullPath: string;
+    redirectedFrom?: { fullPath: string };
+};
+
+export type RouterLike = {
+    currentRoute: { readonly value: { fullPath: string } };
+    beforeEach: (guard: (to: RouteLocationNormalizedGenericLike) => void) => () => void;
+    afterEach: (
+        hook: (
+            to: RouteLocationNormalizedGenericLike,
+            from: unknown,
+            failure?: { type: number } | void
+        ) => void
+    ) => () => void;
+    onError: (handler: (error: unknown, to: RouteLocationNormalizedGenericLike) => void) => () => void;
+    replace: (to: string) => Promise<unknown>;
 };
 
 export type CreateClientUser<User> = (params: {

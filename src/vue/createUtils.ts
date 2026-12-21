@@ -14,7 +14,8 @@ import type {
     CreateClientUser,
     Oidc_vue,
     Oidc,
-    RouteLocationNormalizedGenericLike
+    RouteLocationNormalizedGenericLike,
+    RouterLike
 } from "./types";
 import { OidcInitializationError } from "../core/OidcInitializationError";
 import { Deferred } from "../tools/Deferred";
@@ -495,9 +496,7 @@ export function createUtils<User>(params: {
         return { useOidc };
     })();
 
-    let returnToUrl_temporaryOverride: string | undefined = undefined;
-
-    let clearReturnToUrlOverride: (() => void) | undefined;
+    let pendingNavigation: { returnToUrl: string | undefined; cleanup: () => void } | undefined;
 
     const { getOidc } = (() => {
         let oidc_cached: Oidc<User> | undefined = undefined;
@@ -591,17 +590,13 @@ export function createUtils<User>(params: {
                     startAuthorization: params =>
                         oidc.startAuthorization({
                             ...params,
-                            returnToUrl: params?.returnToUrl ?? returnToUrl_temporaryOverride
+                            returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
                         }),
-                    getTokens: params => {
-                        if (params === undefined) {
-                            return oidc.getTokens();
-                        }
-                        return oidc.getTokens({
+                    getTokens: params =>
+                        oidc.getTokens({
                             ...params,
-                            returnToUrl: params.returnToUrl ?? returnToUrl_temporaryOverride
-                        });
-                    },
+                            returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
+                        }),
                     getAccessToken: async (params): Promise<string> => {
                         const { accessToken } = await oidc_proxy.getTokens(params);
                         return accessToken;
@@ -617,77 +612,130 @@ export function createUtils<User>(params: {
         return { getOidc };
     })();
 
-    async function enforceLogin(to: RouteLocationNormalizedGenericLike): Promise<void | never> {
+    async function enforceLogin(
+        to: RouteLocationNormalizedGenericLike,
+        router: RouterLike
+    ): Promise<void | never> {
         if (!isBrowser) {
             throw new Error("oidc-spa: enforceLogin cannot be used on the server");
         }
 
-        // A new attempt supersedes any destination whose navigation was cancelled.
-        clearReturnToUrlOverride?.();
-        triggerClientInitializationIfNotAlreadyDone();
+        pendingNavigation?.cleanup();
 
-        const ctx = await dClientCtx.pr;
+        const cleanup = () => {
+            if (pendingNavigation?.cleanup !== cleanup) {
+                return;
+            }
+            pendingNavigation = undefined;
+            window.removeEventListener("pageshow", onPageShow);
+            unsubscribeBeforeEach();
+            unsubscribeAfterEach();
+            unsubscribeOnError();
+        };
 
-        if (!ctx.doWeHaveOidcInstance) {
-            throw ctx.oidcInitializationError;
-        }
+        const onPageShow = (event: PageTransitionEvent) => {
+            if (!event.persisted) {
+                return;
+            }
+            // Back from the identity provider can restore a guard still awaiting authorization.
+            // Replacing the current route supersedes it and ends Nuxt's loading indicator.
+            cleanup();
+            void router.replace(router.currentRoute.value.fullPath);
+        };
 
-        if (!ctx.isUserLoggedIn && ctx.oidc.initializationError !== undefined) {
-            throw ctx.oidc.initializationError;
-        }
-
-        const returnToUrl = toFullyQualifiedUrl({
-            urlish: to.fullPath,
-            doAssertNoQueryParams: false,
-            rootUrl_fullyQualified: getHomeUrlAndValidRedirectUri().homeUrl
+        // A public navigation can supersede this guard while OIDC is still initializing.
+        const unsubscribeBeforeEach = router.beforeEach(next => {
+            if (next !== to) {
+                cleanup();
+            }
         });
-        const isUrlAlreadyReplaced =
-            window.location.href.replace(/\/$/, "") === returnToUrl.replace(/\/$/, "");
 
-        if (!ctx.isUserLoggedIn) {
-            await ctx.oidc.login({
-                returnToUrl,
-                doesCurrentHrefEnforceLogin: isUrlAlreadyReplaced
-            });
-            assert(false, "333203");
-        }
+        // A redirected navigation finishes with a different route object. A cancelled
+        // navigation can finish after a newer guard has started.
+        const unsubscribeAfterEach = router.afterEach((finished, _from, failure) => {
+            const isDuplicated = failure?.type === 16; // NavigationFailureType.duplicated
+            if (!failure || isDuplicated || finished === to || finished.redirectedFrom === to) {
+                cleanup();
+            }
+        });
 
-        set_temporaryReturnToUrl: {
-            if (isUrlAlreadyReplaced) {
-                break set_temporaryReturnToUrl;
+        const unsubscribeOnError = router.onError((_error, failed) => {
+            if (failed === to || failed.redirectedFrom === to) {
+                cleanup();
+            }
+        });
+
+        pendingNavigation = { returnToUrl: undefined, cleanup };
+
+        try {
+            triggerClientInitializationIfNotAlreadyDone();
+            const ctx = await dClientCtx.pr;
+
+            if (pendingNavigation?.cleanup !== cleanup) {
+                return;
             }
 
-            clearReturnToUrlOverride?.();
-            returnToUrl_temporaryOverride = returnToUrl;
-            const history = window.history;
-            const history_pushState = history.pushState;
-            const history_replaceState = history.replaceState;
-            const onNavigated = () => {
-                history.pushState = history_pushState;
-                history.replaceState = history_replaceState;
-                returnToUrl_temporaryOverride = undefined;
-                clearReturnToUrlOverride = undefined;
-                window.removeEventListener("popstate", onNavigated);
-            };
-            clearReturnToUrlOverride = onNavigated;
-            window.addEventListener("popstate", onNavigated);
+            if (!ctx.doWeHaveOidcInstance) {
+                throw ctx.oidcInitializationError;
+            }
 
-            history.pushState = function pushState(...args) {
-                onNavigated();
-                return history_pushState.call(history, ...args);
-            };
-            history.replaceState = function replaceState(...args) {
-                onNavigated();
-                return history_replaceState.call(history, ...args);
-            };
-        }
+            if (!ctx.isUserLoggedIn && ctx.oidc.initializationError !== undefined) {
+                throw ctx.oidc.initializationError;
+            }
 
-        {
+            const returnToUrl = toFullyQualifiedUrl({
+                urlish: to.fullPath,
+                rootUrl_fullyQualified: getHomeUrlAndValidRedirectUri().homeUrl,
+                doAssertNoQueryParams: false
+            });
+
+            const isUrlAlreadyReplaced = (() => {
+                const normalize = (url: string) => {
+                    const url_obj = new URL(url);
+
+                    url_obj.pathname = url_obj.pathname.replace(/\/$/, "");
+                    // Treat equivalent query encodings (e.g. %20 and +) as the same URL.
+                    url_obj.search = url_obj.searchParams.toString();
+
+                    return url_obj.href;
+                };
+
+                return normalize(window.location.href) === normalize(returnToUrl);
+            })();
+
+            if (!isUrlAlreadyReplaced) {
+                // Subsequent guards (e.g. beforeResolve) can still trigger an authorization redirect.
+                pendingNavigation.returnToUrl = returnToUrl;
+                window.addEventListener("pageshow", onPageShow);
+            }
+
+            if (!ctx.isUserLoggedIn) {
+                await ctx.oidc.login(
+                    isUrlAlreadyReplaced
+                        ? {
+                              doesCurrentHrefEnforceLogin: true
+                          }
+                        : {
+                              doesCurrentHrefEnforceLogin: false,
+                              returnToUrl
+                          }
+                );
+                assert(false, "333203");
+            }
+
             const ctx_user = await ctx.dUser.pr;
 
             if (ctx_user.hasCreateUserThrown) {
                 throw ctx_user.initializationError;
             }
+        } catch (error) {
+            // A guard may redirect on error. Let Vue Router cancel a superseded
+            // navigation instead of redirecting away from the user's new destination.
+            if (pendingNavigation?.cleanup !== cleanup) {
+                return;
+            }
+            cleanup();
+            throw error;
         }
     }
 

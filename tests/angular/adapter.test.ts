@@ -22,7 +22,7 @@ import {
     type EnvironmentProviders,
     type Provider
 } from "@angular/core";
-import { DOCUMENT } from "@angular/common";
+import { DOCUMENT, Location as AngularLocation } from "@angular/common";
 import { provideLocationMocks } from "@angular/common/testing";
 import {
     HttpClient,
@@ -44,6 +44,7 @@ import {
     RedirectCommand,
     Router,
     withNavigationErrorHandler,
+    withRouterConfig,
     type ActivatedRouteSnapshot,
     type RouterStateSnapshot
 } from "@angular/router";
@@ -62,7 +63,7 @@ const document = {
     cookie: ""
 };
 Object.assign(globalThis, {
-    window: { location, history, document, setTimeout, clearTimeout },
+    window: Object.assign(new EventTarget(), { location, history, document, setTimeout, clearTimeout }),
     location,
     history,
     document
@@ -89,6 +90,9 @@ function app(providers: (Provider | EnvironmentProviders)[]) {
     const injector = createEnvironmentInjector(
         [
             { provide: ɵINJECTOR_SCOPE, useValue: "root" },
+            provideZonelessChangeDetection(),
+            { provide: ɵConsole, useValue: console },
+            ErrorHandler,
             { provide: ɵChangeDetectionScheduler, useValue: { notify() {} } },
             { provide: PLATFORM_ID, useValue: "browser" },
             { provide: DOCUMENT, useValue: document },
@@ -441,7 +445,10 @@ for (const issuerUri of ["/realms/demo/", "https://auth.test/realms/demo/"]) {
         const utils = oidcSpa.withUser(anonymousFactory).createUtils();
         const { injector, initialization } = app([
             utils.provideOidc({ mode: "real", issuerUri, clientId: "configured-client" }),
-            { provide: Router, useValue: { events: new Subject(), getCurrentNavigation: () => null } }
+            {
+                provide: Router,
+                useValue: { events: new Subject(), currentNavigation: () => ({ id: 1 }) }
+            }
         ]);
         await initialization.donePromise;
         await tick();
@@ -475,7 +482,7 @@ test(`initial user failure preserves imperative tokens`, async () => {
     const utils = base.createUtils();
     const { injector, initialization } = app([
         utils.provideOidc(params),
-        { provide: Router, useValue: { events: new Subject(), getCurrentNavigation: () => null } }
+        { provide: Router, useValue: { events: new Subject(), currentNavigation: () => ({ id: 1 }) } }
     ]);
     const oidc = runInInjectionContext(injector, () => utils.injectOidc());
     core.ready.resolve();
@@ -565,7 +572,7 @@ test("builder branches are independent and expose one authentication API", async
     assert.equal(runInInjectionContext(second.injector, () => other.injectOidc()).isUserLoggedIn, false);
 });
 
-test("guard waits for user and supplies the target URL to parameterized token requests", async () => {
+test("guard waits for user and supplies the target URL to token requests and authorization", async () => {
     const core = resetCore();
     let resolveUser!: (user: string) => void;
     const utils = oidcSpa
@@ -579,7 +586,7 @@ test("guard waits for user and supplies the target URL to parameterized token re
     const events = new Subject();
     const { injector } = app([
         utils.provideOidc(params),
-        { provide: Router, useValue: { events, getCurrentNavigation: () => null } }
+        { provide: Router, useValue: { events, currentNavigation: () => ({ id: 1 }) } }
     ]);
     let allowed = false;
     const target = "/nested/protected?tab=profile#details";
@@ -601,15 +608,25 @@ test("guard waits for user and supplies the target URL to parameterized token re
     await imperative.getTokens({ returnToUrl: "/explicit" });
     assert.equal(core.tokenRequests.slice(-1)[0]?.returnToUrl, "/explicit");
     await imperative.getTokens();
-    assert.equal(core.tokenRequests.slice(-1)[0], undefined);
+    assert.deepEqual(core.tokenRequests.slice(-1)[0], { returnToUrl: expected });
+    await imperative.getAccessToken();
+    assert.deepEqual(core.tokenRequests.slice(-1)[0], { returnToUrl: expected });
     resolveUser("Alice");
     assert.equal(await guard, true);
+    events.next(new NavigationEnd(2, "/other", "/other"));
     void imperative.startAuthorization();
+    assert.equal(core.authorizationParams?.returnToUrl, expected);
+    const injected = runInInjectionContext(injector, () =>
+        utils.injectOidc({ assert: "user logged in" })
+    );
+    void injected.startAuthorization();
     assert.equal(core.authorizationParams?.returnToUrl, expected);
     void imperative.startAuthorization({ returnToUrl: "/explicit" });
     assert.equal(core.authorizationParams?.returnToUrl, "/explicit");
     events.next(new NavigationEnd(1, target, target));
     void imperative.startAuthorization();
+    assert.equal(core.authorizationParams?.returnToUrl, undefined);
+    void injected.startAuthorization();
     assert.equal(core.authorizationParams?.returnToUrl, undefined);
     await imperative.getTokens({ scopes: ["email"] });
     assert.equal(core.tokenRequests.slice(-1)[0]?.returnToUrl, undefined);
@@ -637,7 +654,10 @@ for (const shouldFail of [false, true]) {
             .createUtils();
         const { injector } = app([
             utils.provideOidc(params),
-            { provide: Router, useValue: { events: new Subject(), getCurrentNavigation: () => null } }
+            {
+                provide: Router,
+                useValue: { events: new Subject(), currentNavigation: () => ({ id: 1 }) }
+            }
         ]);
         const oidc = runInInjectionContext(injector, () => utils.injectOidc());
         let settled = false;
@@ -710,7 +730,7 @@ for (const event of [
         const events = new Subject();
         const { injector, initialization } = app([
             utils.provideOidc(params),
-            { provide: Router, useValue: { events, getCurrentNavigation: () => null } }
+            { provide: Router, useValue: { events, currentNavigation: () => ({ id: 1 }) } }
         ]);
         core.ready.resolve();
         await initialization.donePromise;
@@ -725,13 +745,180 @@ for (const event of [
     });
 }
 
+test("only the current navigation handles a persisted pageshow, and only once", async t => {
+    const core = resetCore();
+    const utils = oidcSpa.withUser(() => "Alice").createUtils();
+    const events = new Subject();
+    const first = { id: 1, abort: t.mock.fn() };
+    const second = { id: 2, abort: t.mock.fn() };
+    let navigation = first;
+    const { injector } = app([
+        utils.provideOidc(params),
+        { provide: Router, useValue: { events, currentNavigation: () => navigation } }
+    ]);
+    core.ready.resolve();
+    const guard = (target: string) =>
+        runInInjectionContext(injector, () => utils.enforceLoginGuard(route, routerState(target)));
+    const restore = () =>
+        window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+
+    await guard("/first");
+    navigation = second;
+    await guard("/second");
+    events.next(new NavigationCancel(1, "/first", "superseded"));
+    restore();
+    restore();
+    assert.equal(first.abort.mock.callCount(), 0);
+    assert.equal(second.abort.mock.callCount(), 1);
+    assert.equal(events.observed, false);
+
+    navigation = { id: 3, abort: t.mock.fn() };
+    await guard("/third");
+    injector.destroy();
+    restore();
+    assert.equal(navigation.abort.mock.callCount(), 0);
+    assert.equal(events.observed, false);
+});
+
+for (const [current, target, sameUrl] of [
+    ["/private/?q=two%20words#security", "/private?q=two+words#security", true],
+    ["/private?flag", "/private?flag=", true],
+    ["/private?q=two%20words", "/private?q=two%2Bwords", false],
+    ["/private#profile", "/private#security", false]
+] as const) {
+    test(`guard compares the browser URL ${current} with ${target}`, async t => {
+        const previousHref = location.href;
+        location.href = "https://app.test/base" + current;
+        t.after(() => {
+            location.href = previousHref;
+        });
+        const core = resetCore();
+        core.loggedIn = false;
+        const utils = oidcSpa.withUser(anonymousFactory).createUtils();
+        const { injector } = app([
+            utils.provideOidc(params),
+            {
+                provide: Router,
+                useValue: { events: new Subject(), currentNavigation: () => ({ id: 1 }) }
+            }
+        ]);
+        core.ready.resolve();
+        void runInInjectionContext(injector, () => utils.enforceLoginGuard(route, routerState(target)));
+        await tick();
+        assert.equal(core.loginParams?.doesCurrentHrefEnforceLogin, sameUrl);
+        assert.equal(
+            core.loginParams?.returnToUrl,
+            sameUrl ? undefined : "https://app.test/base" + target
+        );
+    });
+}
+
+for (const urlUpdateStrategy of ["deferred", "eager"] as const) {
+    for (const loggedIn of [false, true]) {
+        test(
+            `Back from ${
+                loggedIn ? "step-up" : "login"
+            } cancels the pending ${urlUpdateStrategy} navigation`,
+            { timeout: 3000 },
+            async t => {
+                const previousHref = location.href;
+                t.after(() => {
+                    location.href = previousHref;
+                });
+                const core = resetCore();
+                core.loggedIn = loggedIn;
+                const utils = oidcSpa.withUser(() => "Alice").createUtils();
+                const { injector } = app([
+                    provideLocationMocks(),
+                    provideRouter(
+                        [
+                            { path: "public", children: [] },
+                            {
+                                path: "private",
+                                canActivateChild: [utils.enforceLoginGuard],
+                                children: [
+                                    {
+                                        path: "vault",
+                                        resolve: {
+                                            vault: async () => {
+                                                const oidc = await utils.getOidc({
+                                                    assert: "user logged in"
+                                                });
+                                                return oidc.startAuthorization();
+                                            }
+                                        },
+                                        children: []
+                                    }
+                                ]
+                            }
+                        ],
+                        withRouterConfig({ urlUpdateStrategy })
+                    ),
+                    provideHttpClient(
+                        withInterceptors([
+                            utils.createOidcInterceptor({ shouldInjectAccessToken: () => true })
+                        ])
+                    ),
+                    provideHttpClientTesting(),
+                    utils.provideOidc(params)
+                ]);
+                core.ready.resolve();
+                const router = injector.get(Router);
+                injector.get(AngularLocation).onUrlChange(url => {
+                    location.href = "https://app.test/base" + url;
+                });
+                await router.navigateByUrl("/public");
+                const target = "/private/vault?tab=profile#security";
+                const pending = router.navigateByUrl(target);
+                await tick();
+                const expected =
+                    urlUpdateStrategy === "deferred" ? "https://app.test/base" + target : undefined;
+                assert.equal(
+                    location.href,
+                    urlUpdateStrategy === "deferred"
+                        ? "https://app.test/base/public"
+                        : "https://app.test/base" + target
+                );
+                if (loggedIn) {
+                    assert.ok(core.authorizationParams);
+                    assert.equal(core.authorizationParams.returnToUrl, expected);
+                    const response = firstValueFrom(injector.get(HttpClient).get("/api"));
+                    await tick();
+                    injector.get(HttpTestingController).expectOne("/api").flush({});
+                    await response;
+                    assert.deepEqual(core.tokenRequests.slice(-1)[0], { returnToUrl: expected });
+                } else {
+                    assert.ok(core.loginParams);
+                    assert.equal(core.loginParams.returnToUrl, expected);
+                    assert.equal(
+                        core.loginParams.doesCurrentHrefEnforceLogin,
+                        urlUpdateStrategy === "eager"
+                    );
+                }
+                window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: false }));
+                assert.ok(router.currentNavigation());
+                window.dispatchEvent(Object.assign(new Event("pageshow"), { persisted: true }));
+                assert.equal(await pending, false);
+                assert.equal(router.currentNavigation(), null);
+                assert.equal(router.url, "/public");
+                assert.equal(location.href, "https://app.test/base/public");
+                if (loggedIn) {
+                    const oidc = await utils.getOidc({ assert: "user logged in" });
+                    await oidc.getTokens();
+                    assert.equal(core.tokenRequests.slice(-1)[0]?.returnToUrl, undefined);
+                }
+            }
+        );
+    }
+}
+
 test("anonymous guard preserves query and fragment in the requested route", async () => {
     const core = resetCore();
     core.loggedIn = false;
     const utils = oidcSpa.withUser(anonymousFactory).createUtils();
     const { injector } = app([
         utils.provideOidc(params),
-        { provide: Router, useValue: { getCurrentNavigation: () => null } }
+        { provide: Router, useValue: { events: new Subject(), currentNavigation: () => ({ id: 1 }) } }
     ]);
     core.ready.resolve();
     void runInInjectionContext(injector, () =>
@@ -929,7 +1116,7 @@ test(`SSR leaves auth pending`, async () => {
     assert.equal(oidc.user, undefined);
     assert.equal(oidc.isOidcReady, false);
     await assert.rejects(
-        runInInjectionContext(injector, () => utils.enforceLoginGuard(route)),
+        runInInjectionContext(injector, () => utils.enforceLoginGuard(route, routerState("/protected"))),
         /enforceLoginGuard.*RenderMode.Client.*app.routes.server.ts/
     );
 });
@@ -1104,7 +1291,7 @@ test("a navigation cancelled before core is ready cannot redirect or install a r
     const events = new Subject();
     const { injector } = app([
         utils.provideOidc(params),
-        { provide: Router, useValue: { events, getCurrentNavigation: () => navigation } }
+        { provide: Router, useValue: { events, currentNavigation: () => navigation } }
     ]);
     const guard = runInInjectionContext(injector, () =>
         utils.enforceLoginGuard(route, routerState("/cancelled"))
@@ -1136,9 +1323,6 @@ for (const failure of ["configs", "core", "user"] as const) {
         const errors: NavigationError[] = [];
         const alert = t.mock.fn();
         const { injector, initialization } = app([
-            provideZonelessChangeDetection(),
-            { provide: ɵConsole, useValue: console },
-            ErrorHandler,
             provideLocationMocks(),
             provideRouter(
                 [

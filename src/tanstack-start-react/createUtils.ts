@@ -8,7 +8,7 @@ import type {
     AccessTokenClaims,
     Oidc_react,
     Oidc,
-    TanStackRouterLoaderContextLike
+    TanStackRouterBeforeLoadContextOptionsLike
 } from "./types";
 import { OidcInitializationError } from "../core/OidcInitializationError";
 import { Deferred } from "../tools/Deferred";
@@ -694,8 +694,6 @@ export function createUtils<User_client, User_server>(params: {
             return { useOidc };
         })();
 
-        let returnToUrl_temporaryOverride: string | undefined = undefined;
-
         const { getOidc } = (() => {
             let oidc_cached: Oidc<User_client> | undefined = undefined;
 
@@ -773,35 +771,7 @@ export function createUtils<User_client, User_server>(params: {
                         });
                     }
 
-                    if (!ctx.isUserLoggedIn) {
-                        return ctx.oidc;
-                    }
-
-                    const { oidc } = ctx;
-
-                    const oidc_proxy = id<Oidc.LoggedIn<User_client>>({
-                        ...oidc,
-                        startAuthorization: params =>
-                            oidc.startAuthorization({
-                                ...params,
-                                returnToUrl: params?.returnToUrl ?? returnToUrl_temporaryOverride
-                            }),
-                        getTokens: params => {
-                            if (params === undefined) {
-                                return oidc.getTokens();
-                            }
-                            return oidc.getTokens({
-                                ...params,
-                                returnToUrl: params.returnToUrl ?? returnToUrl_temporaryOverride
-                            });
-                        },
-                        getAccessToken: async (params): Promise<string> => {
-                            const { accessToken } = await oidc_proxy.getTokens(params);
-                            return accessToken;
-                        }
-                    });
-
-                    return oidc_proxy;
+                    return ctx.oidc;
                 })();
 
                 return oidc_cached;
@@ -811,7 +781,7 @@ export function createUtils<User_client, User_server>(params: {
         })();
 
         async function enforceLogin(
-            loaderContext: TanStackRouterLoaderContextLike
+            beforeLoadContextOptions: TanStackRouterBeforeLoadContextOptionsLike
         ): Promise<void | never> {
             if (!isBrowser) {
                 throw new Error(
@@ -822,21 +792,20 @@ export function createUtils<User_client, User_server>(params: {
                 );
             }
 
-            triggerClientInitializationIfNotAlreadyDone();
+            // Even when logged in, a loader requesting a token for another API may need to redirect.
+            // Throwing in beforeLoad skips the protected subtree until the user actually navigates.
+            if (beforeLoadContextOptions.cause === "preload") {
+                throw new Error("oidc-spa: Skipping preload of a protected route.");
+            }
 
+            const { abortController } = beforeLoadContextOptions;
+
+            triggerClientInitializationIfNotAlreadyDone();
             const ctx = await dClientCtx.pr;
 
-            if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
-                if (loaderContext.cause === "preload") {
-                    throw new Error(
-                        [
-                            "oidc-spa: User is not yet logged in.",
-                            "This is not an error, this is an expected case.",
-                            "It's only TanStack Router using exception as control flow."
-                        ].join(" ")
-                    );
-                }
+            abortController.signal.throwIfAborted();
 
+            if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
                 if (!ctx.doWeHaveOidcInstance) {
                     throw ctx.oidcInitializationError;
                 }
@@ -846,56 +815,18 @@ export function createUtils<User_client, User_server>(params: {
                 }
             }
 
-            const returnToUrl = toFullyQualifiedUrl({
-                urlish: loaderContext.location.href,
-                doAssertNoQueryParams: false,
-                rootUrl_fullyQualified: getHomeUrlAndValidRedirectUri().homeUrl
-            });
-
-            const isUrlAlreadyReplaced =
-                window.location.href.replace(/\/$/, "") === returnToUrl.replace(/\/$/, "");
-
             if (!ctx.isUserLoggedIn) {
                 await ctx.oidc.login({
-                    returnToUrl,
-                    doesCurrentHrefEnforceLogin: isUrlAlreadyReplaced
+                    doesCurrentHrefEnforceLogin: true
                 });
                 assert(false, "333203");
             }
 
-            set_temporaryReturnToUrl: {
-                if (isUrlAlreadyReplaced) {
-                    break set_temporaryReturnToUrl;
-                }
+            const ctx_user = await ctx.dUser.pr;
+            abortController.signal.throwIfAborted();
 
-                returnToUrl_temporaryOverride = returnToUrl;
-
-                const history_pushState = history.pushState;
-                const history_replaceState = history.replaceState;
-
-                const onNavigated = () => {
-                    history.pushState = history_pushState;
-                    history.replaceState = history_replaceState;
-                    returnToUrl_temporaryOverride = undefined;
-                };
-
-                history.pushState = function pushState(...args) {
-                    onNavigated();
-                    return history_pushState.call(history, ...args);
-                };
-
-                history.replaceState = function replaceState(...args) {
-                    onNavigated();
-                    return history_replaceState.call(history, ...args);
-                };
-            }
-
-            {
-                const ctx_user = await ctx.dUser.pr;
-
-                if (ctx_user.hasCreateUserThrown) {
-                    throw ctx_user.initializationError;
-                }
+            if (ctx_user.hasCreateUserThrown) {
+                throw ctx_user.initializationError;
             }
         }
 

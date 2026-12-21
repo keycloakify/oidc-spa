@@ -158,10 +158,15 @@ export type OidcSpaUtils<User> = {
          */
         shouldInjectAccessToken: (req: HttpRequest<unknown>) => boolean;
     }) => HttpInterceptorFn;
-    /** Protected routes must use RenderMode.Client in app.routes.server.ts. */
+    /**
+     * Use `canActivate: [enforceLoginGuard]` or `canActivateChild: [enforceLoginGuard]`.
+     * Protected routes must use `RenderMode.Client` in app.routes.server.ts.
+     *
+     * Resolves once the user is ready. Redirecting to the identity provider leaves the promise pending.
+     */
     enforceLoginGuard: (
         route: Parameters<CanActivateFn>[0],
-        state?: Parameters<CanActivateFn>[1]
+        state: Parameters<CanActivateFn>[1]
     ) => Promise<true>;
 };
 

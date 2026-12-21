@@ -19,6 +19,7 @@ import {
 } from "@angular/core";
 import type { HttpInterceptorFn } from "@angular/common/http";
 import {
+    type Navigation,
     NavigationCancel,
     NavigationEnd,
     NavigationError,
@@ -96,8 +97,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
         let isRunningGetRuntimeConfigs = false;
         let isEvaluatingInterceptor = false;
         let destroyed = false;
-        let returnToUrl_temporaryOverride: string | undefined;
-        let clearReturnToUrlOverride: (() => void) | undefined;
+        let pendingNavigation: { returnToUrl: string | undefined; cleanup: () => void } | undefined;
 
         destroyRef.onDestroy(() => {
             destroyed = true;
@@ -405,7 +405,11 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                 validRedirectUri: oidc.validRedirectUri,
                 logout: oidc.logout,
                 renewTokens: oidc.renewTokens,
-                startAuthorization: oidc.startAuthorization,
+                startAuthorization: params =>
+                    oidc.startAuthorization({
+                        ...params,
+                        returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
+                    }),
                 authorizationResult: oidc.authorizationResult,
                 isNewBrowserSession: oidc.isNewBrowserSession,
                 autoLogoutState: autoLogoutState.asReadonly(),
@@ -518,17 +522,13 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                         startAuthorization: params =>
                             oidc.startAuthorization({
                                 ...params,
-                                returnToUrl: params?.returnToUrl ?? returnToUrl_temporaryOverride
+                                returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
                             }),
-                        getTokens: params => {
-                            if (params === undefined) {
-                                return oidc.getTokens();
-                            }
-                            return oidc.getTokens({
+                        getTokens: params =>
+                            oidc.getTokens({
                                 ...params,
-                                returnToUrl: params.returnToUrl ?? returnToUrl_temporaryOverride
-                            });
-                        },
+                                returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
+                            }),
                         getAccessToken: async (params): Promise<string> => {
                             const { accessToken } = await oidc_proxy.getTokens(params);
                             return accessToken;
@@ -559,24 +559,49 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             return { getOidc };
         })();
 
-        function setReturnToUrlOverride(returnToUrl: string, router: Router) {
-            clearReturnToUrlOverride?.();
-            returnToUrl_temporaryOverride = returnToUrl;
-            // Angular's navigation events also clear the override when a navigation is cancelled
-            // or fails, cases where history.pushState/replaceState are never called.
+        function trackPendingNavigation(
+            router: Router,
+            navigation: Navigation,
+            returnToUrl: string | undefined
+        ) {
+            if (destroyed) {
+                return;
+            }
+
+            pendingNavigation?.cleanup();
+
+            const cleanup = registerCleanup(() => {
+                pendingNavigation = undefined;
+                window.removeEventListener("pageshow", onPageShow);
+                subscription.unsubscribe();
+            });
+
+            pendingNavigation = { returnToUrl, cleanup };
+
+            const onPageShow = (event: PageTransitionEvent) => {
+                if (!event.persisted) {
+                    return;
+                }
+                // Back from the identity provider can restore Angular still awaiting
+                // login or a resolver's authorization redirect.
+                cleanup();
+                navigation.abort?.();
+            };
+
+            window.addEventListener("pageshow", onPageShow);
+
+            // The guard finishes before resolvers run. Keep the destination until navigation ends.
             const subscription = router.events.subscribe(event => {
                 if (
                     event instanceof NavigationEnd ||
                     event instanceof NavigationCancel ||
                     event instanceof NavigationError ||
                     event instanceof NavigationSkipped
-                )
-                    clearReturnToUrlOverride?.();
-            });
-            clearReturnToUrlOverride = registerCleanup(() => {
-                subscription.unsubscribe();
-                returnToUrl_temporaryOverride = undefined;
-                clearReturnToUrlOverride = undefined;
+                ) {
+                    if (event.id === navigation.id) {
+                        cleanup();
+                    }
+                }
             });
         }
 
@@ -586,7 +611,10 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             getOidc,
             getSnapshot: state.asReadonly(),
             markHydrated: () => hasHydrated.set(true),
-            setReturnToUrlOverride,
+            trackPendingNavigation,
+            get pendingReturnToUrl() {
+                return pendingNavigation?.returnToUrl;
+            },
             prClientCtx: dClientCtx.pr,
             get isRunningGetRuntimeConfigs() {
                 return isRunningGetRuntimeConfigs;
@@ -729,7 +757,9 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                             const { oidc } = ctx;
                             const prAccessToken = (async () => {
                                 try {
-                                    return await oidc.getAccessToken();
+                                    return await oidc.getAccessToken({
+                                        returnToUrl: runtime.pendingReturnToUrl
+                                    });
                                 } catch (error) {
                                     if (!(error instanceof OidcInitializationError)) throw error;
                                     return undefined;
@@ -755,8 +785,8 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             return interceptor;
         },
         enforceLoginGuard: async (
-            route: Parameters<import("@angular/router").CanActivateFn>[0],
-            state?: Parameters<import("@angular/router").CanActivateFn>[1]
+            _route: Parameters<import("@angular/router").CanActivateFn>[0],
+            state: Parameters<import("@angular/router").CanActivateFn>[1]
         ): Promise<true> => {
             if (!isPlatformBrowser(inject(PLATFORM_ID))) {
                 throw new Error(
@@ -766,47 +796,80 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             }
             const runtime = inject(runtimeToken);
             const router = inject(Router);
-            const navigationId = router.getCurrentNavigation()?.id;
+            // Angular introduced the currentNavigation signal in 20.2.
+            const getCurrentNavigation =
+                router.currentNavigation ?? (() => router.getCurrentNavigation());
+            const navigation = getCurrentNavigation();
+
             const ctx = await runtime.prClientCtx;
-            // Angular can cancel a navigation while authentication is still pending.
-            // Its guard promise continues running, so do not redirect or install an override
-            // for a route that is no longer being activated.
-            if (navigationId !== undefined && router.getCurrentNavigation()?.id !== navigationId)
+
+            // Angular can cancel a navigation while its guard promise is still pending.
+            if (navigation !== null && getCurrentNavigation()?.id !== navigation.id) {
                 return true;
-            if (!ctx.doWeHaveOidcInstance) {
-                throw ctx.oidcInitializationError;
             }
-            if (!ctx.isUserLoggedIn && ctx.oidc.initializationError !== undefined) {
-                throw ctx.oidc.initializationError;
+
+            if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
+                if (!ctx.doWeHaveOidcInstance) {
+                    throw ctx.oidcInitializationError;
+                }
+
+                if (ctx.oidc.initializationError !== undefined) {
+                    throw ctx.oidc.initializationError;
+                }
             }
+
             const returnToUrl = toFullyQualifiedUrl({
-                urlish:
-                    state?.url ??
-                    router.serializeUrl(
-                        router.createUrlTree(
-                            route.pathFromRoot.flatMap(snapshot =>
-                                snapshot.url.map(segment => segment.path)
-                            ),
-                            { queryParams: route.queryParams, fragment: route.fragment ?? undefined }
-                        )
-                    ),
+                urlish: state.url,
                 rootUrl_fullyQualified: getHomeUrlAndValidRedirectUri().homeUrl,
                 doAssertNoQueryParams: false
             });
-            const isUrlAlreadyReplaced =
-                window.location.href.replace(/\/$/, "") === returnToUrl.replace(/\/$/, "");
+
+            const isUrlAlreadyReplaced = (() => {
+                const normalize = (url: string) => {
+                    const url_obj = new URL(url);
+
+                    url_obj.pathname = url_obj.pathname.replace(/\/$/, "");
+                    // Treat equivalent query encodings (e.g. %20 and +) as the same URL.
+                    url_obj.search = url_obj.searchParams.toString();
+
+                    return url_obj.href;
+                };
+
+                return normalize(window.location.href) === normalize(returnToUrl);
+            })();
+
+            if (navigation !== null) {
+                runtime.trackPendingNavigation(
+                    router,
+                    navigation,
+                    isUrlAlreadyReplaced ? undefined : returnToUrl
+                );
+            }
+
             if (!ctx.isUserLoggedIn) {
-                await ctx.oidc.login({ returnToUrl, doesCurrentHrefEnforceLogin: isUrlAlreadyReplaced });
+                await ctx.oidc.login(
+                    isUrlAlreadyReplaced
+                        ? {
+                              doesCurrentHrefEnforceLogin: true
+                          }
+                        : {
+                              doesCurrentHrefEnforceLogin: false,
+                              returnToUrl
+                          }
+                );
                 assert(false, "333203");
             }
-            if (!isUrlAlreadyReplaced) runtime.setReturnToUrlOverride(returnToUrl, router);
 
             const ctx_user = await ctx.dUser.pr;
-            if (navigationId !== undefined && router.getCurrentNavigation()?.id !== navigationId)
+
+            if (navigation !== null && getCurrentNavigation()?.id !== navigation.id) {
                 return true;
+            }
+
             if (ctx_user.hasCreateUserThrown) {
                 throw ctx_user.initializationError;
             }
+
             return true;
         }
     };

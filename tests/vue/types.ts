@@ -1,3 +1,4 @@
+import type { Router } from "vue-router";
 import type { ComputedRef, ShallowRef } from "vue";
 import type { GetOidc, Oidc_react } from "../../src/react/types";
 import {
@@ -30,7 +31,7 @@ assert<
 >();
 
 // Never invoked: check the builder, public utilities and discriminated unions.
-export async function checkTypes() {
+export async function checkTypes(router: Router) {
     // @ts-expect-error a user factory is required first
     oidcSpa.withRuntimeConfigs({ mode: "mock" });
     // @ts-expect-error utilities require a user factory and runtime configs
@@ -105,7 +106,9 @@ export async function checkTypes() {
     // @ts-expect-error the composable login does not expose the guard option
     anonymous.login({ doesCurrentHrefEnforceLogin: true });
 
-    await utils.enforceLogin({ fullPath: "/account" });
+    router.beforeEach(to => utils.enforceLogin(to, router));
+    // @ts-expect-error the router is required to track navigation
+    utils.enforceLogin({ fullPath: "/account" });
     // @ts-expect-error pass the route object, not a URL string
-    utils.enforceLogin("https://app.test/account");
+    utils.enforceLogin("https://app.test/account", router);
 }

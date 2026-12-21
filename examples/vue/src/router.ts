@@ -44,7 +44,7 @@ export const router = createRouter({
 router.beforeEach(async to => {
     if (to.meta.requiresAuth) {
         try {
-            await enforceLogin(to);
+            await enforceLogin(to, router);
         } catch {
             return { name: "authentication-error" };
         }

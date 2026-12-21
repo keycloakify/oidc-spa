@@ -58,11 +58,10 @@ adapter's builder. It exports `useOidc`, `getOidc`, and `enforceLogin`.
     and logged-out button components using the corresponding assertions.
 -   `getOidc()` provides the asynchronous core API outside components. It can also be
     called from `createUser()` to fetch an access token while the user is being built.
--   `enforceLogin(to)` is called by the global navigation guard for routes with
-    `meta.requiresAuth`. It accepts the destination route directly. Initialization failures throw
-    `OidcInitializationError`; the guard catches that type and redirects to the public
-    `/authentication-error` page, which reads `initializationError` through `useOidc()`.
-    Unexpected errors propagate to Vue Router's error handling.
+-   The global navigation guard calls `enforceLogin(to, router)` for routes with
+    `meta.requiresAuth`. Passing the router lets oidc-spa remember the destination if a
+    later guard needs to redirect for authorization. If initialization fails, the guard
+    redirects to `/authentication-error`, which reads `initializationError` through `useOidc()`.
 -   `fetchWithAuth()` attaches a current access token to REST requests.
     `src/pages/authenticated/TodoListTrpc.vue` obtains tokens through the same `getOidc()` for its header callback.
 

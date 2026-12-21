@@ -48,13 +48,13 @@ const sourceUrl = "https://github.com/keycloakify/oidc-spa/tree/main/examples/nu
                     <pre><code>const { user } = useOidc({ assert: "user logged in" });</code></pre>
                 </li>
                 <li>
-                    <h3>Protect pages with route middleware</h3>
+                    <h3>Protect pages with a navigation guard</h3>
                     <p>
                         Pages in <code>app/pages/(authenticated)/</code> declare
                         <code>requiresAuth: true</code>. The route group adds no URL segment.
-                        <code>app/middleware/auth.global.ts</code> calls <code>enforceLogin()</code>
-                        with the router's fully resolved destination. Initialization failures redirect to
-                        a public error page.
+                        <code>app/plugins/auth.client.ts</code> registers a Vue Router guard that calls
+                        <code>enforceLogin(to, router)</code>. Initialization failures redirect to a
+                        public error page.
                     </p>
                 </li>
                 <li>
@@ -73,7 +73,7 @@ const sourceUrl = "https://github.com/keycloakify/oidc-spa/tree/main/examples/nu
                     <p>
                         <code>app/app.vue</code> mounts the inactivity warning for signed-in users on
                         every page. Automatic logout returns to the public inactivity page, which offers
-                        a same-origin link back to the previous page. The route middleware handles
+                        a same-origin link back to the previous page. The navigation guard handles
                         sign-in when needed.
                     </p>
                 </li>

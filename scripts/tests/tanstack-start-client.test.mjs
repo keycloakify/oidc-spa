@@ -76,7 +76,7 @@ function deferred() {
 }
 const tick = () => new Promise(resolve => setImmediate(resolve));
 const configs = { mode: "real", issuerUri: "https://issuer.test", client: { clientId: "client" } };
-const navigation = (cause = "enter") => ({ cause, location: { href: "/private?tab=profile#details" } });
+const navigation = (cause = "enter") => ({ cause, abortController: new AbortController() });
 
 // Exercise the real adapter and user/mock helpers. Replace only framework hooks,
 // server-function transport and the OIDC transport; commit effects explicitly.
@@ -165,14 +165,17 @@ function fixture({ browser = true, loggedIn = true, envNames = [] } = {}) {
             return {
                 ...common,
                 isUserLoggedIn: true,
-                startAuthorization: params => {
+                startAuthorization: (params = {}) => {
                     record.authorization = params;
                 },
                 getTokens: async options => {
                     record.tokens.push(options);
                     return { accessToken: "access-token" };
                 },
-                getAccessToken: async () => "access-token",
+                getAccessToken: async options => {
+                    record.tokens.push(options);
+                    return "access-token";
+                },
                 subscribeToAutoLogoutState: () => ({ unsubscribeFromAutoLogoutState() {} }),
                 subscribeToUserChange: next => {
                     listeners.add(next);
@@ -357,7 +360,7 @@ for (const asynchronous of [false, true]) {
         );
         await assert.rejects(
             utils.enforceLogin(navigation("preload")),
-            e => e !== error && /not yet logged in/.test(e.message)
+            e => e !== error && /Skipping preload/.test(e.message)
         );
         await assert.rejects(utils.enforceLogin(navigation()), e => e === error);
         assert.equal(f.record.login.length, 0);
@@ -390,11 +393,11 @@ for (const adapter of ["react", "tanstack-start"]) {
             ? utils.enforceLogin(reactRouterArgs("/private"), async () => {})
             : utils.enforceLogin(navigation());
 
-    test(`${adapter}: startAuthorization defaults to the pending loader destination`, async () => {
+    test(`${adapter}: authorization uses the pending destination only for React Router`, async () => {
         const f = fixture();
         const utils = createUtils(f, adapter === "react" ? { ...configs, ...configs.client } : configs);
         const oidc = await utils.getOidc();
-        const url = "https://app.test" + (adapter === "react" ? "/private" : navigation().location.href);
+        const url = adapter === "react" ? "https://app.test/private" : undefined;
         const loader = async () => {
             oidc.startAuthorization();
             assert.equal(f.record.authorization.returnToUrl, url);
@@ -410,9 +413,11 @@ for (const adapter of ["react", "tanstack-start"]) {
         if (adapter === "react") {
             await utils.enforceLogin(reactRouterArgs(url), loader);
         } else {
+            const { pushState, replaceState } = f.history;
             await enforceLogin(utils);
             await loader();
-            f.history.replaceState();
+            assert.equal(f.history.pushState, pushState);
+            assert.equal(f.history.replaceState, replaceState);
         }
         oidc.startAuthorization();
         assert.equal(f.record.authorization.returnToUrl, undefined);
@@ -589,6 +594,17 @@ test("react: abort and late middleware completion cannot clear a newer navigatio
     assert.equal(f.record.authorization.returnToUrl, undefined);
 });
 
+test("react: a logged-out fetcher cannot initiate login or run the protected loader", async () => {
+    const f = fixture({ loggedIn: false });
+    const { enforceLogin } = f.createReactUtils();
+    const args = { ...reactRouterArgs("/resource"), unstable_initiator: "fetcher" };
+    await assert.rejects(
+        enforceLogin(args, async () => assert.fail("Protected loader ran before login")),
+        /fetcher cannot initiate login/
+    );
+    assert.equal(f.record.login.length, 0);
+});
+
 test("react: fetcher requests do not set a pending destination", async () => {
     const f = fixture();
     const { getOidc, enforceLogin } = f.createReactUtils();
@@ -602,66 +618,92 @@ test("react: fetcher requests do not set a pending destination", async () => {
     await enforceLogin({ ...args, initiator: "fetcher" }, check);
 });
 
-test("react: TanStack browser history commits the destination before protected loaders run", async () => {
+test("react: a concurrent fetcher leaves the pending navigation intact", async () => {
     const f = fixture();
     const { getOidc, enforceLogin } = f.createReactUtils();
     const oidc = await getOidc();
-    const { window, history } = f;
-    history.pushState = history.replaceState = (state, _, url) => {
-        history.state = state;
-        if (url) window.location.href = new URL(url, window.location).href;
-    };
-
-    // Exercise the browser build and its real history scheduling inside the fixture.
-    const { outputFiles } = await build({
-        stdin: {
-            contents:
-                'export { createRouter, createRootRoute, createRoute } from "@tanstack/react-router"',
-            resolveDir: repo
-        },
-        bundle: true,
-        platform: "browser",
-        define: { "process.env.NODE_ENV": '"production"' },
-        format: "cjs",
-        write: false
+    const args = reactRouterArgs("/private");
+    const fetcher = { ...reactRouterArgs("/resource"), initiator: "fetcher" };
+    await enforceLogin(args, async () => {
+        await enforceLogin(fetcher, async () => {
+            await oidc.getAccessToken({ scopes: ["resource:api"] });
+        });
+        oidc.startAuthorization();
+        assert.equal(f.record.authorization.returnToUrl, args.url.href);
     });
-    const module = { exports: {} };
-    runInNewContext(outputFiles[0].text, {
-        module,
-        window,
-        self: window,
-        document: window.document,
-        URL,
-        URLSearchParams,
-        AbortController,
-        Response,
-        setTimeout,
-        clearTimeout,
-        queueMicrotask,
-        console
-    });
-    const { createRouter, createRootRoute, createRoute } = module.exports;
-    const root = createRootRoute();
-    const observed = [];
-    const route = createRoute({
-        getParentRoute: () => root,
-        path: "/private",
-        beforeLoad: enforceLogin,
-        loader({ cause }) {
-            oidc.startAuthorization();
-            observed.push([cause, window.location.pathname, f.record.authorization.returnToUrl]);
-            return null;
-        }
-    });
-    const router = createRouter({ routeTree: root.addChildren([route]), defaultPreloadStaleTime: 0 });
-    router.history.subscribe(router.load);
-    await router.preloadRoute({ to: "/private" });
-    await router.navigate({ to: "/private" });
-    assert.deepEqual(observed, [
-        ["preload", "/public", undefined],
-        ["enter", "/private", undefined]
-    ]);
 });
+
+for (const adapter of ["react", "tanstack-start"]) {
+    test(`${adapter}: a TanStack preload alone does not initialize authentication`, async () => {
+        const f = fixture({ loggedIn: false });
+        const { enforceLogin } = adapter === "react" ? f.createReactUtils() : f.createUtils();
+        await assert.rejects(enforceLogin(navigation("preload")), /Skipping preload/);
+        await tick();
+        assert.equal(f.record.coreCalls, 0);
+    });
+
+    test(`${adapter}: TanStack skips protected preloads and commits the destination before loading`, async () => {
+        const f = fixture();
+        const { getOidc, enforceLogin } = adapter === "react" ? f.createReactUtils() : f.createUtils();
+        const oidc = await getOidc();
+        const { window, history } = f;
+        history.pushState = history.replaceState = (state, _, url) => {
+            history.state = state;
+            if (url) window.location.href = new URL(url, window.location).href;
+        };
+
+        // Exercise the browser build and its real history scheduling inside the fixture.
+        const { outputFiles } = await build({
+            stdin: {
+                contents:
+                    'export { createRouter, createRootRoute, createRoute } from "@tanstack/react-router"',
+                resolveDir: repo
+            },
+            bundle: true,
+            platform: "browser",
+            define: { "process.env.NODE_ENV": '"production"' },
+            format: "cjs",
+            write: false
+        });
+        const module = { exports: {} };
+        runInNewContext(outputFiles[0].text, {
+            module,
+            window,
+            self: window,
+            document: window.document,
+            URL,
+            URLSearchParams,
+            AbortController,
+            Response,
+            setTimeout,
+            clearTimeout,
+            queueMicrotask,
+            console
+        });
+        const { createRouter, createRootRoute, createRoute } = module.exports;
+        const root = createRootRoute();
+        const observed = [];
+        const route = createRoute({
+            getParentRoute: () => root,
+            path: "/private",
+            beforeLoad: enforceLogin,
+            loader({ cause }) {
+                oidc.startAuthorization();
+                observed.push([cause, window.location.pathname, f.record.authorization.returnToUrl]);
+                return null;
+            }
+        });
+        const router = createRouter({
+            routeTree: root.addChildren([route]),
+            defaultPreloadStaleTime: 0
+        });
+        router.history.subscribe(router.load);
+        await router.preloadRoute({ to: "/private" });
+        assert.deepEqual(observed, []);
+        await router.navigate({ to: "/private" });
+        assert.deepEqual(observed, [["enter", "/private", undefined]]);
+    });
+}
 
 test("failure to retrieve server environment settles client initialization", async () => {
     const f = fixture({ envNames: ["ISSUER"] });
@@ -699,21 +741,45 @@ test("authorization errors are surfaced without starting another login", async (
     assert.equal(f.record.login.length, 0);
 });
 
-test("logged-out preloads do not start login; navigation preserves its destination", async () => {
+test("tanstack-start: login uses the current browser URL after navigation", async () => {
     const f = fixture({ loggedIn: false });
     const utils = f.createUtils();
-    await assert.rejects(utils.enforceLogin(navigation("preload")), /not yet logged in/);
+    await assert.rejects(utils.enforceLogin(navigation("preload")), /Skipping preload/);
     assert.equal(f.record.login.length, 0);
+    f.window.location.href = "https://app.test/private?tab=profile#details";
     void utils.enforceLogin(navigation());
     await tick();
     assert.equal(f.record.login.length, 1);
-    assert.equal(f.record.login[0].returnToUrl, "https://app.test/private?tab=profile#details");
-    assert.equal(f.record.login[0].doesCurrentHrefEnforceLogin, false);
+    assert.equal(f.record.login[0].returnToUrl, undefined);
+    assert.equal(f.record.login[0].doesCurrentHrefEnforceLogin, true);
+});
+
+test("tanstack-start: aborting before initialization completes prevents login", async () => {
+    const f = fixture({ loggedIn: false });
+    const utils = f.createUtils();
+    const args = navigation();
+    const guard = utils.enforceLogin(args);
+    args.abortController.abort();
+    await assert.rejects(guard, error => error === args.abortController.signal.reason);
+    assert.equal(f.record.login.length, 0);
+});
+
+test("tanstack-start: guard checks cancellation after user construction", async () => {
+    const f = fixture();
+    const user = deferred();
+    const utils = f.createUtils(() => user.promise);
+    const args = navigation();
+    const guard = utils.enforceLogin(args);
+    await tick();
+    args.abortController.abort();
+    user.resolve({ displayName: "Alice" });
+    await assert.rejects(guard, error => error === args.abortController.signal.reason);
 });
 
 for (const href of ["/public", "/private?tab=profile#details"]) {
     test(`page protection waits for user construction and preserves imperative token access: ${href}`, async () => {
         const f = fixture();
+        f.window.location.href = new URL(href, f.window.location).href;
         const user = deferred();
         const utils = f.createUtils(async () => {
             const oidc = await utils.getOidc({ assert: "user logged in" });
@@ -721,16 +787,15 @@ for (const href of ["/public", "/private?tab=profile#details"]) {
             return user.promise;
         });
         let activated = false;
-        const guard = utils.enforceLogin({ ...navigation(), location: { href } }).then(() => {
+        const guard = utils.enforceLogin(navigation()).then(() => {
             activated = true;
         });
         const oidc = await utils.getOidc({ assert: "user logged in" });
         await tick();
         assert.equal(activated, false);
         await oidc.getTokens({ scopes: ["email"] });
-        const expectedReturnToUrl = href === "/public" ? undefined : `https://app.test${href}`;
-        assert.equal(f.record.tokens[0].returnToUrl, expectedReturnToUrl);
-        assert.equal(f.record.tokens.at(-1).returnToUrl, expectedReturnToUrl);
+        assert.equal(f.record.tokens[0].returnToUrl, undefined);
+        assert.equal(f.record.tokens.at(-1).returnToUrl, undefined);
         user.resolve({ displayName: "Alice" });
         await guard;
         assert.equal(activated, true);
@@ -739,23 +804,18 @@ for (const href of ["/public", "/private?tab=profile#details"]) {
         const state = f.render(utils.useOidc);
         assert.equal(state.isOidcReady, true);
         assert.equal(state.user.displayName, "Alice");
-        f.history.pushState();
-        await oidc.getTokens({ scopes: ["email"] });
-        assert.equal(f.record.tokens.at(-1).returnToUrl, undefined);
     });
 
     test(`user-construction errors reach page protection while tokens remain usable: ${href}`, async () => {
         const f = fixture();
+        f.window.location.href = new URL(href, f.window.location).href;
         const user = deferred();
         const utils = f.createUtils(() => user.promise);
         let failure;
-        const guard = assert.rejects(
-            utils.enforceLogin({ ...navigation(), location: { href } }),
-            error => {
-                failure = error;
-                return error instanceof f.OidcInitializationError;
-            }
-        );
+        const guard = assert.rejects(utils.enforceLogin(navigation()), error => {
+            failure = error;
+            return error instanceof f.OidcInitializationError;
+        });
         const oidc = await utils.getOidc({ assert: "user logged in" });
         await tick();
         assert.equal(f.render(utils.useOidc).isOidcReady, false);
@@ -768,10 +828,7 @@ for (const href of ["/public", "/private?tab=profile#details"]) {
             () => f.render(utils.useOidc, { assert: "user logged in" }),
             e => e.name === "Error" && /before the auth state/.test(e.message)
         );
-        await assert.rejects(
-            utils.enforceLogin({ ...navigation(), location: { href } }),
-            e => e === failure
-        );
+        await assert.rejects(utils.enforceLogin(navigation()), e => e === failure);
         assert.equal(await oidc.getAccessToken(), "access-token");
         assert.equal(f.record.login.length, 0);
         assert.equal(f.record.reloads, 0);

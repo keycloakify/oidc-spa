@@ -89,7 +89,12 @@ export async function checkAdapterTypes() {
     assert<Equals<typeof loggedOut, Oidc_react.NotLoggedIn>>;
     const oidc = await utils.getOidc({ assert: "user logged in" });
     assert<Equals<typeof oidc, Oidc.LoggedIn<ClientUser>>>;
-    await utils.enforceLogin({ cause: "enter", location: { href: "/private" } });
+    await utils.enforceLogin({
+        cause: "enter",
+        abortController: new AbortController()
+    });
+    // @ts-expect-error TanStack Router always supplies an abort controller.
+    await utils.enforceLogin({ cause: "enter" });
 
     const optionalFn = utils.oidcFnMiddleware();
     const requiredFn = utils.oidcFnMiddleware({

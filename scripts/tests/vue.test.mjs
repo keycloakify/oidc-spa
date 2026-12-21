@@ -16,6 +16,12 @@ import {
 } from "vue";
 import { parse, compileScript } from "vue/compiler-sfc";
 import { renderToString } from "vue/server-renderer";
+import {
+    createMemoryHistory,
+    createRouter,
+    isNavigationFailure,
+    NavigationFailureType
+} from "vue-router";
 
 const { outputFiles, metafile } = await build({
     stdin: {
@@ -164,6 +170,13 @@ const flush = async () => {
 
 const realConfigs = { mode: "real", issuerUri: "https://auth.test", clientId: "app" };
 
+function createTestRouter() {
+    return createRouter({
+        history: createMemoryHistory("/app/"),
+        routes: [{ path: "/:pathMatch(.*)*", component: {} }]
+    });
+}
+
 function loggedOut(login = () => new Promise(() => {})) {
     return {
         isUserLoggedIn: false,
@@ -303,10 +316,13 @@ test("configuration failures render public content and throw from enforceLogin",
         return true;
     });
     assert.throws(() => utils.useOidc({ assert: "user logged in" }), /logic error/);
-    await assert.rejects(utils.enforceLogin({ fullPath: "https://app.test/app/account" }), error => {
-        assert.equal(error, oidc.initializationError);
-        return true;
-    });
+    await assert.rejects(
+        utils.enforceLogin({ fullPath: "https://app.test/app/account" }, createTestRouter()),
+        error => {
+            assert.equal(error, oidc.initializationError);
+            return true;
+        }
+    );
     app.unmount();
 });
 
@@ -349,7 +365,7 @@ test("user-change notifications update rendered consumers even when user identit
             return () => String(user.value.revision);
         }
     });
-    await utils.enforceLogin({ fullPath: "/" });
+    await utils.enforceLogin({ fullPath: "/" }, createTestRouter());
     const app = mount(Child);
     await flush();
     const oidc = await utils.getOidc();
@@ -377,7 +393,7 @@ test("a client with an already cached user populates the Vue ref", async () => {
         .withUser(() => ({}))
         .withRuntimeConfigs(realConfigs)
         .createUtils();
-    await utils.enforceLogin({ fullPath: "https://app.test/app/" });
+    await utils.enforceLogin({ fullPath: "https://app.test/app/" }, createTestRouter());
     assert.equal(utils.useOidc({ assert: "user logged in" }).user.value, user);
 });
 
@@ -394,10 +410,13 @@ test("a failed user factory cannot pass a protected route guard", async () => {
     const state = utils.useOidc().value;
     assert.equal(state.isOidcReady, false);
     assert(state.initializationError instanceof OidcInitializationError);
-    await assert.rejects(utils.enforceLogin({ fullPath: "https://app.test/app/account" }), error => {
-        assert.equal(error, state.initializationError);
-        return true;
-    });
+    await assert.rejects(
+        utils.enforceLogin({ fullPath: "https://app.test/app/account" }, createTestRouter()),
+        error => {
+            assert.equal(error, state.initializationError);
+            return true;
+        }
+    );
     assert.equal(text(app.root), "Public page");
     app.unmount();
 });
@@ -419,7 +438,9 @@ for (const fullPath of ["/", "/account?tab=profile#details"]) {
             .withRuntimeConfigs({ mode: "mock" })
             .createUtils();
         let activated = false;
-        const guard = utils.enforceLogin({ fullPath }).then(() => (activated = true));
+        const guard = utils
+            .enforceLogin({ fullPath }, createTestRouter())
+            .then(() => (activated = true));
         await flush();
         assert.equal(token, "mocked-access-token");
         assert.equal(activated, false);
@@ -440,7 +461,7 @@ for (const fullPath of ["/", "/account?tab=profile#details"]) {
             .withRuntimeConfigs({ mode: "mock" })
             .createUtils();
         let failure;
-        await assert.rejects(utils.enforceLogin({ fullPath }), error => {
+        await assert.rejects(utils.enforceLogin({ fullPath }, createTestRouter()), error => {
             failure = error;
             return error instanceof OidcInitializationError && error.message.includes(cause.message);
         });
@@ -491,7 +512,7 @@ for (const issuerUri of ["/realms/demo/", "https://auth.test/realms/demo/"]) {
         assert.equal(oidc.clientId, "configured-client");
         assert.equal(app.errors.length, 0);
         await assert.rejects(
-            utils.enforceLogin({ fullPath: "https://app.test/app/account" }),
+            utils.enforceLogin({ fullPath: "https://app.test/app/account" }, createTestRouter()),
             error => error === failure
         );
         app.unmount();
@@ -512,12 +533,14 @@ test("logged-out guards preserve the base path, query and fragment and stay pend
         .withRuntimeConfigs(realConfigs)
         .createUtils();
     let completed = false;
-    void utils.enforceLogin({ fullPath: "/account?tab=profile#details" }).then(() => (completed = true));
+    void utils
+        .enforceLogin({ fullPath: "/account?tab=profile#details" }, createTestRouter())
+        .then(() => (completed = true));
     await flush();
     assert.equal(completed, false);
     assert.equal(calls[0].returnToUrl, "https://app.test/app/account?tab=profile#details");
     assert.equal(calls[0].doesCurrentHrefEnforceLogin, false);
-    void utils.enforceLogin({ fullPath: "/" });
+    void utils.enforceLogin({ fullPath: "/" }, createTestRouter());
     await flush();
     assert.equal(calls[1].doesCurrentHrefEnforceLogin, true);
     void utils.useOidc({ assert: "user not logged in" }).login();
@@ -583,27 +606,228 @@ test("auto-logout refs update consumers; pending navigation token redirects matc
     assert.equal(utils.useOidc().value.autoLogoutState.value, state);
     const oidc = await utils.getOidc();
     const originalPushState = history.pushState;
-    await utils.enforceLogin({ fullPath: "https://app.test/app/account?tab=profile" });
-    oidc.startAuthorization();
-    assert.equal(authorization.returnToUrl, "https://app.test/app/account?tab=profile");
-    oidc.startAuthorization({ returnToUrl: "/explicit" });
-    assert.equal(authorization.returnToUrl, "/explicit");
-    assert.equal(await oidc.getAccessToken({ doForceRefresh: true }), "token");
-    assert.equal(tokenCalls.at(-1).returnToUrl, "https://app.test/app/account?tab=profile");
-    await oidc.getAccessToken({ doForceRefresh: true, returnToUrl: "https://app.test/app/explicit" });
-    assert.equal(tokenCalls.at(-1).returnToUrl, "https://app.test/app/explicit");
-    history.pushState({}, "", "https://app.test/app/account?tab=profile");
+    const originalReplaceState = history.replaceState;
+    const router = createTestRouter();
+    await router.push("/");
+    router.beforeEach(to => utils.enforceLogin(to, router));
+    router.beforeResolve(async () => {
+        assert.equal(history.pushState, originalPushState);
+        assert.equal(history.replaceState, originalReplaceState);
+        assert.equal(listeners.has("popstate"), false);
+        await oidc.getTokens();
+        assert.equal(tokenCalls.at(-1).returnToUrl, "https://app.test/app/account?tab=profile");
+        assert.equal(await oidc.getAccessToken(), "token");
+        assert.equal(tokenCalls.at(-1).returnToUrl, "https://app.test/app/account?tab=profile");
+        oidc.startAuthorization();
+        assert.equal(authorization.returnToUrl, "https://app.test/app/account?tab=profile");
+        oidc.startAuthorization({ returnToUrl: "/explicit" });
+        assert.equal(authorization.returnToUrl, "/explicit");
+        assert.equal(await oidc.getAccessToken({ doForceRefresh: true }), "token");
+        assert.equal(tokenCalls.at(-1).returnToUrl, "https://app.test/app/account?tab=profile");
+        await oidc.getAccessToken({
+            doForceRefresh: true,
+            returnToUrl: "https://app.test/app/explicit"
+        });
+        assert.equal(tokenCalls.at(-1).returnToUrl, "https://app.test/app/explicit");
+    });
+    await router.push("/account?tab=profile");
     oidc.startAuthorization();
     assert.equal(authorization.returnToUrl, undefined);
     assert.equal(history.pushState, originalPushState);
     assert.equal(listeners.size, 0);
     await oidc.getTokens({ doForceRefresh: true });
     assert.equal(tokenCalls.at(-1).returnToUrl, undefined);
-    await utils.enforceLogin({ fullPath: "https://app.test/app/other" });
-    listeners.get("popstate")();
-    assert.equal(history.pushState, originalPushState);
     app.unmount();
 });
+
+test("Vue guards compare normalized URLs while preserving fragments and literal plus signs", async () => {
+    const calls = [];
+    const { oidcSpa, location, listeners } = load({
+        createOidc: () =>
+            loggedOut(params => {
+                calls.push(params);
+                return new Promise(() => {});
+            })
+    });
+    const { enforceLogin } = oidcSpa
+        .withUser(() => ({}))
+        .withRuntimeConfigs(realConfigs)
+        .createUtils();
+    const router = createTestRouter();
+    location.href = "https://app.test/app/private/?q=two%20words#security";
+    router.beforeEach(to => enforceLogin(to, router));
+
+    void router.push("/private?q=two+words#security");
+    await flush();
+    assert.equal(calls[0].doesCurrentHrefEnforceLogin, true);
+    assert.equal(calls[0].returnToUrl, undefined);
+    assert.equal(listeners.has("pageshow"), false);
+
+    for (const fullPath of ["/private?q=two%2Bwords#security", "/private?q=two+words#other"]) {
+        void router.push(fullPath);
+        await flush();
+        assert.equal(calls.at(-1).doesCurrentHrefEnforceLogin, false);
+        assert.equal(calls.at(-1).returnToUrl, "https://app.test/app" + fullPath);
+    }
+});
+
+function createNavigationFixture() {
+    const calls = [];
+    const { oidcSpa, listeners } = load({
+        createOidc: () => ({
+            ...loggedOut(),
+            isUserLoggedIn: true,
+            getUser: async () => ({}),
+            subscribeToUserChange: () => ({ unsubscribeFromUserChange() {} }),
+            subscribeToAutoLogoutState: () => ({ unsubscribeFromAutoLogoutState() {} }),
+            getTokens: async params => {
+                calls.push(params);
+                return { accessToken: "token" };
+            }
+        })
+    });
+    const { getOidc, enforceLogin } = oidcSpa
+        .withUser(() => ({}))
+        .withRuntimeConfigs(realConfigs)
+        .createUtils();
+    const router = createTestRouter();
+    router.beforeEach(async to => {
+        if (to.path.startsWith("/private")) await enforceLogin(to, router);
+    });
+    return { getOidc, router, calls, listeners };
+}
+
+test("aborts, redirects and errors in later Vue guards release the destination", async () => {
+    const { getOidc, router, calls, listeners } = createNavigationFixture();
+    const oidc = await getOidc();
+    const error = new Error("failed to load route");
+    router.beforeResolve(to => {
+        if (to.path === "/private/abort") return false;
+        if (to.path === "/private/redirect") return "/public";
+        if (to.path === "/private/error") throw error;
+    });
+    const checkCleanup = async () => {
+        assert.equal(listeners.size, 0);
+        await oidc.getTokens();
+        assert.equal(calls.at(-1).returnToUrl, undefined);
+    };
+    const failure = await router.push("/private/abort");
+    assert(isNavigationFailure(failure, NavigationFailureType.aborted));
+    await checkCleanup();
+    await router.push("/private/redirect");
+    assert.equal(router.currentRoute.value.fullPath, "/public");
+    await checkCleanup();
+    await assert.rejects(router.push("/private/error"), e => e === error);
+    await checkCleanup();
+});
+
+test("a late Vue cancellation cannot clear a newer navigation, even to the same URL", async () => {
+    const { getOidc, router, calls, listeners } = createNavigationFixture();
+    const oidc = await getOidc();
+    const releases = [];
+    router.beforeResolve(() => new Promise(resolve => releases.push(resolve)));
+    const first = router.push("/private");
+    await flush();
+    const second = router.push("/private");
+    await flush();
+    releases[0]();
+    assert(isNavigationFailure(await first, NavigationFailureType.cancelled));
+    await oidc.getTokens();
+    assert.equal(calls.at(-1).returnToUrl, "https://app.test/app/private");
+    assert(listeners.has("pageshow"));
+    releases[1]();
+    await second;
+    await oidc.getTokens();
+    assert.equal(calls.at(-1).returnToUrl, undefined);
+    assert.equal(listeners.size, 0);
+});
+
+test("a public Vue navigation supersedes a guard waiting for OIDC initialization", async () => {
+    let finish;
+    const { oidcSpa, listeners } = load({
+        createOidc: () => new Promise(resolve => (finish = resolve))
+    });
+    const { enforceLogin } = oidcSpa
+        .withUser(() => ({}))
+        .withRuntimeConfigs(realConfigs)
+        .createUtils();
+    const router = createTestRouter();
+    router.beforeEach(to => {
+        if (to.path === "/private") return enforceLogin(to, router);
+    });
+    const pending = router.push("/private");
+    await flush();
+    await router.push("/public");
+    finish(loggedOut(() => assert.fail("Cancelled navigation triggered login")));
+    assert(isNavigationFailure(await pending, NavigationFailureType.cancelled));
+    assert.equal(listeners.size, 0);
+});
+
+test("a superseded guard cannot redirect to the error page when user creation fails", async () => {
+    let rejectUser;
+    const { oidcSpa, listeners } = load();
+    const { enforceLogin } = oidcSpa
+        .withUser(() => new Promise((_, reject) => (rejectUser = reject)))
+        .withRuntimeConfigs({ mode: "mock" })
+        .createUtils();
+    const router = createTestRouter();
+    router.beforeEach(async to => {
+        if (to.path === "/private") {
+            try {
+                await enforceLogin(to, router);
+            } catch {
+                return "/authentication-error";
+            }
+        }
+    });
+    await router.push("/public");
+    const pending = router.push("/private");
+    await flush();
+    assert(listeners.has("pageshow"));
+    // Clicking the current page again cancels the guard without running beforeEach.
+    const duplicate = await router.push("/public");
+    assert(isNavigationFailure(duplicate, NavigationFailureType.duplicated));
+    assert.equal(listeners.size, 0);
+    rejectUser(new Error("profile unavailable"));
+    assert(isNavigationFailure(await pending, NavigationFailureType.cancelled));
+    assert.equal(router.currentRoute.value.fullPath, "/public");
+});
+
+for (const loggedIn of [false, true]) {
+    test(`Back from ${
+        loggedIn ? "step-up" : "login"
+    } supersedes the pending Vue navigation`, async () => {
+        const { oidcSpa, listeners, location } = load();
+        const { enforceLogin, getOidc } = oidcSpa
+            .withUser(() => ({}))
+            .withRuntimeConfigs({ mode: "mock", isUserInitiallyLoggedIn: loggedIn })
+            .createUtils();
+        const router = createTestRouter();
+        await router.push("/public?q=1#tab");
+        const finished = [];
+        router.afterEach((to, from, failure) => finished.push({ to, failure }));
+        router.beforeEach(to => {
+            if (to.path === "/private") return enforceLogin(to, router);
+        });
+        router.beforeResolve(async to => {
+            if (to.path === "/private") await (await getOidc()).startAuthorization();
+        });
+        void router.push("/private");
+        await flush();
+        assert.equal(location.pathname, "/app/private");
+        location.href = "https://app.test/app/public?q=1#tab";
+        listeners.get("pageshow")({ persisted: false });
+        assert.equal(finished.length, 0);
+        listeners.get("pageshow")({ persisted: true });
+        await flush();
+        assert.equal(listeners.size, 0);
+        assert.equal(finished.length, 1);
+        assert(isNavigationFailure(finished[0].failure, NavigationFailureType.duplicated));
+        assert.equal(finished[0].to.fullPath, "/public?q=1#tab");
+        await router.push("/other");
+        assert.equal(router.currentRoute.value.fullPath, "/other");
+    });
+}
 
 test("token requests preserve the pending destination while the guard waits for user creation", async () => {
     let finishUser;
@@ -637,7 +861,7 @@ test("token requests preserve the pending destination while the guard waits for 
         .withUser(() => user)
         .withRuntimeConfigs(realConfigs)
         .createUtils();
-    const guard = utils.enforceLogin({ fullPath: "/account?tab=profile#details" });
+    const guard = utils.enforceLogin({ fullPath: "/account?tab=profile#details" }, createTestRouter());
     await flush();
     assert.equal(utils.useOidc().value.isOidcReady, false);
     assert.equal(tokenCalls[0].returnToUrl, "https://app.test/app/account?tab=profile#details");
@@ -685,7 +909,10 @@ for (const stage of ["client", "user"]) {
         assert.equal(app.errors[0], failure);
         assert.equal(settled, stage === "user");
         if (stage === "client") assert.equal(log.mock.calls[0]?.arguments[0], failure);
-        await assert.rejects(utils.enforceLogin({ fullPath: "/account" }), error => error === failure);
+        await assert.rejects(
+            utils.enforceLogin({ fullPath: "/account" }, createTestRouter()),
+            error => error === failure
+        );
         app.unmount();
     });
 }
@@ -700,7 +927,7 @@ test("server imports and reads never initialize browser authentication", async (
     assert.throws(() => utils.useOidc({ assert: "user not logged in" }), /on the server/);
     await assert.rejects(utils.getOidc(), /can't be used on the server/);
     await assert.rejects(
-        utils.enforceLogin({ fullPath: "https://app.test/app/account" }),
+        utils.enforceLogin({ fullPath: "https://app.test/app/account" }, createTestRouter()),
         /cannot be used on the server/
     );
     const markup = await renderToString(

@@ -824,8 +824,6 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                 );
             }
 
-            triggerClientInitializationIfNotAlreadyDone();
-
             if (next === undefined) {
                 assert(
                     "cause" in beforeLoadContextOptionsOrClientDataFunctionArgs,
@@ -846,23 +844,20 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
         async function enforceLogin_tanstackRouter(
             beforeLoadContextOptions: TanStackRouterBeforeLoadContextOptionsLike
         ): Promise<void | never> {
+            // Even when logged in, a loader requesting a token for another API may need to redirect.
+            // Throwing in beforeLoad skips the protected subtree until the user actually navigates.
+            if (beforeLoadContextOptions.cause === "preload") {
+                throw new Error("oidc-spa: Skipping preload of a protected route.");
+            }
+
             const { abortController } = beforeLoadContextOptions;
 
+            triggerClientInitializationIfNotAlreadyDone();
             const ctx = await dClientCtx.pr;
 
             abortController.signal.throwIfAborted();
 
             if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
-                if (beforeLoadContextOptions.cause === "preload") {
-                    throw new Error(
-                        [
-                            "oidc-spa: User is not yet logged in.",
-                            "This is not an error, this is an expected case.",
-                            "It's only TanStack Router using exception as control flow."
-                        ].join(" ")
-                    );
-                }
-
                 if (!ctx.doWeHaveOidcInstance) {
                     throw ctx.oidcInitializationError;
                 }
@@ -893,6 +888,7 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
         ): Promise<void | never> {
             const { request } = clientDataFunctionArgs;
 
+            triggerClientInitializationIfNotAlreadyDone();
             const ctx = await dClientCtx.pr;
 
             request.signal.throwIfAborted();
@@ -936,6 +932,12 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
 
                     return { isFetcherInitiator: false, returnToUrl, isUrlAlreadyReplaced };
                 })();
+
+            if (routingCtx.isFetcherInitiator && !ctx.isUserLoggedIn) {
+                throw new Error(
+                    "oidc-spa: A React Router fetcher cannot initiate login. Check isUserLoggedIn before fetching a protected route."
+                );
+            }
 
             let pendingNavigation_cleanup: (() => void) | undefined = undefined;
 
@@ -981,25 +983,18 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
 
             try {
                 if (!ctx.isUserLoggedIn) {
-                    const paramsOfLogin = (() => {
-                        if (routingCtx.isFetcherInitiator) {
-                            return {
-                                doesCurrentHrefEnforceLogin: false
-                            };
-                        }
+                    assert(!routingCtx.isFetcherInitiator, "302032");
 
-                        if (routingCtx.isUrlAlreadyReplaced) {
-                            return {
-                                doesCurrentHrefEnforceLogin: true
-                            };
-                        }
-
-                        return {
-                            returnToUrl: routingCtx.returnToUrl,
-                            doesCurrentHrefEnforceLogin: false
-                        };
-                    })();
-                    await ctx.oidc.login(paramsOfLogin);
+                    await ctx.oidc.login(
+                        routingCtx.isUrlAlreadyReplaced
+                            ? {
+                                  doesCurrentHrefEnforceLogin: true
+                              }
+                            : {
+                                  doesCurrentHrefEnforceLogin: false,
+                                  returnToUrl: routingCtx.returnToUrl
+                              }
+                    );
                     assert(false, "333203");
                 }
 
