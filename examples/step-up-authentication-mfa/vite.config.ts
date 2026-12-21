@@ -4,7 +4,6 @@ import { oidcSpa } from "oidc-spa/vite-plugin";
 
 export default defineConfig({
     server: {
-        host: "app.localhost",
         port: 3000,
         strictPort: true,
         proxy: {
