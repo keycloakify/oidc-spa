@@ -37,6 +37,7 @@ p {
     line-height: 1.7;
 }
 button,
+.button,
 input {
     min-height: 2.5rem;
     padding: 0.5rem 0.875rem;
@@ -44,14 +45,23 @@ input {
     border-radius: 7px;
     font: inherit;
 }
-button {
+button,
+.button {
     background: var(--surface);
     color: inherit;
     cursor: pointer;
     font-size: 0.875rem;
     font-weight: 500;
 }
-button:hover:not(:disabled) {
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    text-decoration: none;
+}
+button:hover:not(:disabled),
+.button:hover {
     background: #292524;
 }
 button:disabled {

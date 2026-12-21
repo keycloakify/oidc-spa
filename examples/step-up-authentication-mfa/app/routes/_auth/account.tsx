@@ -1,4 +1,4 @@
-import { Link, useLoaderData } from "react-router";
+import { Link, useLoaderData, href } from "react-router";
 import { createKeycloakUtils } from "oidc-spa/keycloak-utils";
 import { getOidc, useOidc } from "~/oidc";
 
@@ -19,7 +19,14 @@ export default function AccountPage() {
 
     const keycloakUtils = createKeycloakUtils({ issuerUri });
 
-    const kcAccountUrl = keycloakUtils.getAccountUrl({ clientId, validRedirectUri });
+    const kcAccountUrl = keycloakUtils.getAccountUrl({
+        clientId,
+        // NOTE: This is so that, the link in the account console
+        // "back to myapp" returns to the account page.
+        // For this to work, you need to add the url of this page to the list
+        // of Valid Redirect URI.
+        validRedirectUri: href("/account")
+    });
 
     const is2FASetupSuccess = (() => {
         const kc_action = authorizationResult?.authorizationParams["kc_action"];
@@ -110,8 +117,6 @@ export default function AccountPage() {
 
                             return url.href;
                         })()}
-                        target="_blank"
-                        rel="noreferrer"
                     >
                         Manage two-factor authentication
                     </a>
@@ -135,9 +140,7 @@ export default function AccountPage() {
                 </p>
             )}
             <p>
-                <a href={kcAccountUrl} target="_blank" rel="noreferrer">
-                    Open the Keycloak account console
-                </a>
+                <a href={kcAccountUrl}>Open the Keycloak account console</a>
             </p>
         </>
     );
