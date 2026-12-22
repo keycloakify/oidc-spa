@@ -56,9 +56,9 @@ The `app.localhost` development hostname is used for Auth0 and can otherwise be 
 -   `/inactivity-logout`: public message with a link to resume the previous page.
 
 `app/routes.ts` uses the official `@react-router/fs-routes` conventions. Protected route modules
-live in `_auth/`, wrapped by its pathless layout. That layout's `clientMiddleware` calls
-`enforceLogin(args)` before child client loaders/actions. Server authorization remains mandatory:
-the Express handlers and tRPC procedures validate access tokens and enforce roles independently.
+live in `_auth/`. Its pathless layout exports `clientMiddleware = [enforceLogin]` to require
+login before child client loaders and actions run. The Express handlers and tRPC procedures
+still validate access tokens and enforce roles independently.
 
 `app/oidc.ts` defines the client user and provider settings using `oidc-spa/react`.
 `app/routes/_auth/todo-list-trpc.tsx` adds tokens to tRPC requests; `fetchWithAuth()` does the same for REST requests.

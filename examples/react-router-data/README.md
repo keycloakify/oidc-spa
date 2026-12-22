@@ -43,9 +43,9 @@ showing authentication controls.
 `src/oidc.ts` uses `oidc-spa/react`, maps token claims to `User_client`, and
 configures the browser client.
 
-`src/router.tsx` groups protected pages under a pathless route with middleware
-calling `enforceLogin(args)`. Middleware runs before child loaders and actions;
-a parent loader would not provide this ordering because loaders run in parallel.
+`src/router.tsx` groups protected pages under a pathless route with
+`middleware: [enforceLogin]`. This ensures the user is signed in before child loaders
+and actions run. A parent loader cannot guarantee this ordering because loaders run in parallel.
 The route adds no layout. The root `src/Layout.tsx` mounts `AutoLogoutWarningOverlay`
 so it can display warnings on every page. Home and inactivity logout remain public.
 

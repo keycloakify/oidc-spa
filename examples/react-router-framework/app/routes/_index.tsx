@@ -58,9 +58,9 @@ export default function HomePage() {
                     <li>
                         <p>
                             <code>app/routes.ts</code> discovers file routes and wraps
-                            <code> _auth/</code> in a pathless layout. Its <code>clientMiddleware</code>
-                            calls <code>enforceLogin(args)</code> before protected client
-                            loaders/actions.
+                            <code> _auth/</code> in a pathless layout. The layout exports{" "}
+                            <code>clientMiddleware = [enforceLogin]</code> to require login before child
+                            client loaders and actions run.
                         </p>
                     </li>
                     <li>

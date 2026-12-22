@@ -13,12 +13,7 @@ export const router = createBrowserRouter([
             { index: true, Component: Home },
             { path: "inactivity-logout", Component: InactivityLogout },
             {
-                middleware: [
-                    async (args, next) => {
-                        await enforceLogin(args);
-                        return next();
-                    }
-                ],
+                middleware: [enforceLogin],
                 children: [
                     { path: "todo-list-trpc", lazy: () => import("./pages/TodoListTrpc") },
                     { path: "todo-list-api", lazy: () => import("./pages/TodoListApi") },

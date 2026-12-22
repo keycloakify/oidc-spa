@@ -83,18 +83,13 @@ export default function Home() {
                         <h3>Protect pages before their loaders run</h3>
                         <p>
                             <code>src/router.tsx</code> groups protected pages under a pathless route.
-                            Its middleware calls <code>enforceLogin(args)</code> before child loaders and
-                            actions run. A parent loader would not provide this ordering, because loaders
-                            run in parallel. The root layout mounts the inactivity warning overlay on
-                            every page; home and inactivity logout remain public.
+                            Registering <code>enforceLogin</code> as middleware ensures the user is
+                            signed in before child loaders and actions run. A parent loader cannot
+                            guarantee this ordering because loaders run in parallel. Home and inactivity
+                            logout remain public.
                         </p>
                         <pre>
-                            <code>{`middleware: [
-  async (args, next) => {
-    await enforceLogin(args);
-    return next();
-  }
-]`}</code>
+                            <code>middleware: [enforceLogin]</code>
                         </pre>
                     </li>
                     <li>

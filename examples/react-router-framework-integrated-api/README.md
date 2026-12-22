@@ -35,7 +35,7 @@ Open **http://app.localhost:3000**.
     rules send `/api/*`, `.data`, and lazy route-discovery requests to that function; assets
     and the `index.html` frontend remain static.
 
-The protected layout still uses `clientMiddleware` and `enforceLogin(args)`. Backend checks
+The protected layout still exports `clientMiddleware = [enforceLogin]`. Backend checks
 are independent of that client guard. Configure API token validation in `app/.server/oidc.ts`
 instead of `server/oidc.ts`. On Vercel, configure those runtime environment variables as well
 as the public build-time variables, and use Redis for persistent todos.
