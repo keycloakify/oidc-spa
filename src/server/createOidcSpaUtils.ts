@@ -95,9 +95,15 @@ export function createOidcSpaUtils<DecodedAccessToken extends Record<string, unk
 
         return (bootstrapAuth_prResolved = (async () => {
             if (paramsOfBootstrap.implementation === "real") {
-                evtPublicSigningKeys.state = await fetchPublicSigningKeys({
-                    issuerUri: paramsOfBootstrap.issuerUri
-                });
+                try {
+                    evtPublicSigningKeys.state = await fetchPublicSigningKeys({
+                        issuerUri: paramsOfBootstrap.issuerUri
+                    });
+                } catch (error) {
+                    // The issuer might only be unreachable temporarily, let the caller try again.
+                    bootstrapAuth_prResolved = undefined;
+                    throw error;
+                }
             }
 
             dParamsOfBootstrap.resolve(paramsOfBootstrap);
