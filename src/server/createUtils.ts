@@ -97,7 +97,7 @@ export function createUtils<AccessTokenClaims>(params: {
             ): Promise<PublicSigningKeys | undefined> {
                 const runtimeConfigs = await getRuntimeConfigs();
 
-                assert(runtimeConfigs.mode === "real", "22933023");
+                assert(runtimeConfigs.mode === "real", "90803540");
 
                 const { issuerUri } = runtimeConfigs;
 
@@ -593,7 +593,7 @@ export function createUtils<AccessTokenClaims>(params: {
                                 try {
                                     zAccessTokenClaims_specs.parse(accessTokenClaims_original);
                                 } catch (error) {
-                                    assert(error instanceof Error, "38292332");
+                                    assert(error instanceof Error, "64941578");
 
                                     return id<ValidateAndGetAccessTokenClaims.ReturnType.Errored>({
                                         isSuccess: false,
@@ -914,7 +914,7 @@ export function createUtils<AccessTokenClaims>(params: {
                 try {
                     zAccessTokenClaims_specs.parse(accessTokenClaims_original);
                 } catch (error) {
-                    assert(error instanceof Error, "38292332");
+                    assert(error instanceof Error, "84572669");
 
                     return id<ValidateAndGetAccessTokenClaims.ReturnType.Errored>({
                         isSuccess: false,

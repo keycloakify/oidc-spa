@@ -92,7 +92,7 @@ export function withOidcSpaServerEntry<T extends { fetch: RequestHandler<Registe
                     );
                 }
 
-                assert(stateUrlParamValue !== null, "392203");
+                assert(stateUrlParamValue !== null, "54583826");
 
                 const { routingCookies } = getRootingCookies({
                     cookieHeaderParamValue: request.headers.get("cookie")

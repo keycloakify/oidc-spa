@@ -1,5 +1,7 @@
 import "@angular/compiler";
 import { test, afterEach } from "node:test";
+import { once } from "node:events";
+import { Worker, workerData } from "node:worker_threads";
 import assert from "node:assert/strict";
 import {
     APP_ID,
@@ -49,25 +51,19 @@ import {
     type RouterStateSnapshot
 } from "@angular/router";
 import { firstValueFrom, Subject } from "rxjs";
+import { location, document } from "./browser";
 import { oidcSpa, type Oidc_angular } from "../../src/angular";
 import { OidcInitializationError } from "../../src/core/OidcInitializationError";
 import { setHomeUrlAndValidRedirectUri } from "../../src/core/earlyInit_homeUrlAndValidRedirectUri";
 import { setRootRelativeOriginalLocationHref_earlyInit } from "../../src/core/earlyInit_rootRelativeOriginalLocationHref";
 import { resetCore } from "./core";
 
-const location = new URL("https://app.test/base/");
-const history = { pushState() {}, replaceState() {} };
-const document = {
-    getElementById: () => null,
-    querySelector: () => ({ getAttribute: () => "/" }),
-    cookie: ""
-};
-Object.assign(globalThis, {
-    window: Object.assign(new EventTarget(), { location, history, document, setTimeout, clearTimeout }),
-    location,
-    history,
-    document
-});
+if (workerData?.ssr) {
+    const utils = oidcSpa.withUser(() => undefined).createUtils();
+    await assert.rejects(utils.getOidc(), /can't be used on the server/);
+    process.exit(0);
+}
+
 setHomeUrlAndValidRedirectUri({ BASE_URL: "/base/", redirectUriPath: "/openid-callback/" });
 setRootRelativeOriginalLocationHref_earlyInit({ rootRelativeOriginalLocationHref: "/base/" });
 const OPTIONAL = new HttpContextToken(() => false);
@@ -128,6 +124,46 @@ function predicate(oidc: Oidc_angular<unknown>, req: HttpRequest<unknown>) {
     if (req.context.get(REQUIRED)) return true;
     if (req.context.get(OPTIONAL)) return oidc.isUserLoggedIn === true;
     return false;
+}
+
+// Run fatal initialization failures in isolation so node:test can observe the crash.
+if (workerData?.failureStage) {
+    const core = resetCore();
+    if (workerData.failureStage === "client") {
+        core.error = new Error("unexpected core failure");
+    } else {
+        const createOidc = core.createOidc;
+        core.createOidc = async params => {
+            const oidc = await createOidc(params);
+            assert.ok(oidc.isUserLoggedIn);
+            if (workerData.failureStage === "user") {
+                oidc.getUser = async () => {
+                    throw new Error("unexpected getUser failure");
+                };
+            } else {
+                oidc.subscribeToAutoLogoutState = () => {
+                    throw new Error("unexpected subscription failure");
+                };
+            }
+            return oidc;
+        };
+    }
+    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
+    app([utils.provideOidc(params)]);
+    core.ready.resolve();
+    await tick();
+    process.exit(0);
+}
+
+for (const [failureStage, expected] of [
+    ["client", /unexpected core failure/],
+    ["user", /Wrong assert: "\d+"/],
+    ["subscription", /unexpected subscription failure/]
+] as const) {
+    test(`unexpected ${failureStage} errors are fatal`, async () => {
+        const worker = new Worker(new URL(import.meta.url), { workerData: { failureStage } });
+        await assert.rejects(once(worker, "exit"), expected);
+    });
 }
 
 test(`injectable user lifecycle with authenticated HttpClient`, { timeout: 3000 }, async t => {
@@ -383,34 +419,6 @@ for (const isAsync of [false, true]) {
         );
     });
 }
-
-test("unexpected core and subscription errors propagate unchanged", async () => {
-    for (const duringSubscription of [false, true]) {
-        const core = resetCore();
-        const cause = new Error("unexpected bug");
-        if (duringSubscription) {
-            const createOidc = core.createOidc;
-            core.createOidc = async params => {
-                const oidc = await createOidc(params);
-                assert.ok(oidc.isUserLoggedIn);
-                oidc.subscribeToAutoLogoutState = () => {
-                    throw cause;
-                };
-                return oidc;
-            };
-        } else core.error = cause;
-        const utils = oidcSpa.withUser(anonymousFactory).createUtils();
-        const errors: unknown[] = [];
-        const { initialization } = app([
-            utils.provideOidc(params),
-            { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }
-        ]);
-        core.ready.resolve();
-        await initialization.donePromise;
-        await tick();
-        assert.deepEqual(errors, [cause]);
-    }
-});
 
 test(`core initialization failures use the UI error path`, async () => {
     const core = resetCore();
@@ -699,24 +707,26 @@ for (const shouldFail of [false, true]) {
     });
 }
 
-test("a user cached before the adapter subscribes initializes the user signal", async () => {
+test("a second Angular instance observes the cached user and subsequent updates", async () => {
     const core = resetCore();
-    const createOidc = core.createOidc;
-    core.createOidc = async params => {
-        const oidc = await createOidc(params);
-        assert.ok(oidc.isUserLoggedIn);
-        await oidc.getUser();
-        return oidc;
-    };
-    const user = { displayName: "Alice" };
-    const utils = oidcSpa.withUser(() => user).createUtils();
-    const { injector, initialization } = app([utils.provideOidc(params)]);
+    let revision = 0;
+    const base = oidcSpa.withUser(() => ({ revision: ++revision }));
+    const first = base.createUtils();
+    app([first.provideOidc(params)]);
     core.ready.resolve();
+    const sharedOidc = await first.getOidc({ assert: "user logged in" });
+    const cachedUser = await sharedOidc.getUser();
+
+    core.createOidc = async () => sharedOidc;
+    const utils = base.createUtils();
+    const { injector, initialization } = app([utils.provideOidc(params)]);
     await initialization.donePromise;
     await tick();
     const oidc = runInInjectionContext(injector, () => utils.injectOidc({ assert: "user logged in" }));
-    assert.equal(oidc.user(), user);
-    assert.equal(await (await utils.getOidc({ assert: "user logged in" })).getUser(), user);
+    assert.equal(oidc.user(), cachedUser);
+    assert.equal(oidc.user().revision, 1);
+    await sharedOidc.refreshUser();
+    assert.equal(oidc.user().revision, 2);
 });
 
 for (const event of [
@@ -841,10 +851,15 @@ for (const urlUpdateStrategy of ["deferred", "eager"] as const) {
                                         path: "vault",
                                         resolve: {
                                             vault: async () => {
+                                                const injected = utils.injectOidc({
+                                                    assert: "user logged in"
+                                                });
                                                 const oidc = await utils.getOidc({
                                                     assert: "user logged in"
                                                 });
-                                                return oidc.startAuthorization();
+                                                await oidc.getTokens();
+                                                await oidc.getAccessToken();
+                                                return injected.startAuthorization();
                                             }
                                         },
                                         children: []
@@ -882,6 +897,10 @@ for (const urlUpdateStrategy of ["deferred", "eager"] as const) {
                 if (loggedIn) {
                     assert.ok(core.authorizationParams);
                     assert.equal(core.authorizationParams.returnToUrl, expected);
+                    assert.deepEqual(core.tokenRequests, [
+                        { returnToUrl: expected },
+                        { returnToUrl: expected }
+                    ]);
                     const response = firstValueFrom(injector.get(HttpClient).get("/api"));
                     await tick();
                     injector.get(HttpTestingController).expectOne("/api").flush({});
@@ -1185,14 +1204,9 @@ test("SSR runtimes do not capture or release the active browser app", async () =
 });
 
 test("imperative access rejects outside the browser", async () => {
-    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
-    const previousWindow = globalThis.window;
-    Reflect.deleteProperty(globalThis, "window");
-    try {
-        await assert.rejects(utils.getOidc(), /can't be used on the server/);
-    } finally {
-        globalThis.window = previousWindow;
-    }
+    const worker = new Worker(new URL(import.meta.url), { workerData: { ssr: true } });
+    const [exitCode] = await once(worker, "exit");
+    assert.equal(exitCode, 0);
 });
 
 test("deeply equal users preserve the signal value without recomputing consumers", async () => {
@@ -1230,29 +1244,6 @@ test("undefined is a valid application user", async () => {
         runInInjectionContext(injector, () => utils.injectOidc({ assert: "user logged in" })).user(),
         undefined
     );
-});
-
-test("unexpected non-blocking initialization errors reach Angular's ErrorHandler", async () => {
-    const core = resetCore();
-    const cause = new Error("unexpected core failure");
-    core.error = cause;
-    const errors: unknown[] = [];
-    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
-    const { initialization } = app([
-        utils.provideOidc(params),
-        { provide: ErrorHandler, useValue: { handleError: (error: unknown) => errors.push(error) } }
-    ]);
-    let settled = false;
-    void utils.getOidc().then(
-        () => (settled = true),
-        () => (settled = true)
-    );
-    await initialization.donePromise;
-    await tick();
-    core.ready.resolve();
-    await tick();
-    assert.deepEqual(errors, [cause]);
-    assert.equal(settled, false);
 });
 
 for (const failure of ["configs", "user"] as const) {

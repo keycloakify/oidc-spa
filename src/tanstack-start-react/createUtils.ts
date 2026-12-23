@@ -275,7 +275,7 @@ export function createUtils<User_client, User_server>(params: {
                 resolve_dUser: {
                     const { hasResolved, value: ctx } = dClientCtx.getState();
 
-                    assert(hasResolved, "49332832");
+                    assert(hasResolved, "40190390");
 
                     if (!ctx.doWeHaveOidcInstance) {
                         break resolve_dUser;
@@ -297,12 +297,14 @@ export function createUtils<User_client, User_server>(params: {
                         }
                     });
 
+                    let user: User_client;
+
                     try {
                         // Initialize from the current tokens; refreshUser() explicitly renews them.
-                        await oidc.getUser();
+                        user = await oidc.getUser();
                     } catch (error) {
                         unsubscribeFromUserChange();
-                        assert(error instanceof OidcInitializationError, "3440334");
+                        assert(error instanceof OidcInitializationError, "53969116");
                         dUser.resolve({
                             hasCreateUserThrown: true,
                             initializationError: error
@@ -310,7 +312,11 @@ export function createUtils<User_client, User_server>(params: {
                         break resolve_dUser;
                     }
 
-                    assert(evtUser !== undefined, "293302");
+                    // getUser() may return an already cached user without triggering
+                    // the subscription if another instance initialized the user first.
+                    if (evtUser === undefined) {
+                        evtUser = createStatefulEvt(() => user);
+                    }
 
                     dUser.resolve({
                         hasCreateUserThrown: false,
@@ -819,7 +825,7 @@ export function createUtils<User_client, User_server>(params: {
                 await ctx.oidc.login({
                     doesCurrentHrefEnforceLogin: true
                 });
-                assert(false, "333203");
+                assert(false, "20041425");
             }
 
             const ctx_user = await ctx.dUser.pr;

@@ -4,7 +4,6 @@ import {
     onMounted,
     shallowReadonly,
     shallowRef,
-    triggerRef,
     type ShallowRef
 } from "vue";
 import type {
@@ -92,7 +91,7 @@ export function createUtils<User>(params: {
     const { triggerClientInitializationIfNotAlreadyDone } = (() => {
         const d = new Deferred<void>();
 
-        const prInitialization = d.pr.then(async () => {
+        d.pr.then(async () => {
             const runtimeConfigs = await (async () => {
                 let runtimeConfigs: RuntimeConfigs;
 
@@ -226,41 +225,36 @@ export function createUtils<User>(params: {
             resolve_dUser: {
                 const { hasResolved, value: ctx } = dClientCtx.getState();
 
-                assert(hasResolved, "49332832");
+                assert(hasResolved, "72881062");
 
-                if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
+                if (!ctx.doWeHaveOidcInstance) {
+                    break resolve_dUser;
+                }
+
+                if (!ctx.isUserLoggedIn) {
                     break resolve_dUser;
                 }
 
                 const { oidc, dUser } = ctx;
 
-                // getOidc() can be used without a component observing user readiness.
-                void dUser.pr.catch(() => {});
+                let userRef: ShallowRef<User> | undefined = undefined;
 
-                let user: ShallowRef<User> | undefined = undefined;
-
-                const { unsubscribeFromUserChange } = oidc.subscribeToUserChange(
-                    ({ user: user_next }) => {
-                        if (user === undefined) {
-                            user = shallowRef(user_next);
-                        } else if (Object.is(user.value, user_next)) {
-                            triggerRef(user);
-                        } else {
-                            user.value = user_next;
-                        }
+                const { unsubscribeFromUserChange } = oidc.subscribeToUserChange(({ user }) => {
+                    if (userRef === undefined) {
+                        userRef = shallowRef(user);
+                    } else {
+                        userRef.value = user;
                     }
-                );
+                });
+
+                let user: User;
 
                 try {
                     // Initialize from the current tokens; refreshUser() explicitly renews them.
-                    const user_initial = await oidc.getUser();
-                    // A cached user may be returned without a new notification.
-                    user ??= shallowRef(user_initial);
+                    user = await oidc.getUser();
                 } catch (error) {
                     unsubscribeFromUserChange();
-                    if (!(error instanceof OidcInitializationError)) {
-                        throw error;
-                    }
+                    assert(error instanceof OidcInitializationError, "86261593");
                     dUser.resolve({
                         hasCreateUserThrown: true,
                         initializationError: error
@@ -268,23 +262,16 @@ export function createUtils<User>(params: {
                     break resolve_dUser;
                 }
 
-                assert(user !== undefined, "293302");
+                // getUser() may return an already cached user without triggering
+                // the subscription if another instance initialized the user first.
+                if (userRef === undefined) {
+                    userRef = shallowRef(user);
+                }
 
                 dUser.resolve({
                     hasCreateUserThrown: false,
-                    user: shallowReadonly(user)
+                    user: shallowReadonly(userRef)
                 });
-            }
-        });
-
-        prInitialization.catch(error => {
-            const { hasResolved, value: ctx } = dClientCtx.getState();
-
-            if (!hasResolved) {
-                console.error(error);
-                dClientCtx.reject(error);
-            } else if (ctx.doWeHaveOidcInstance && ctx.isUserLoggedIn) {
-                ctx.dUser.reject(error);
             }
         });
 
@@ -307,52 +294,47 @@ export function createUtils<User>(params: {
               };
 
         const state = shallowRef<State>({ isReady: false, oidcInitializationError: undefined });
-        const unexpectedError = shallowRef<{ error: unknown }>();
         const evtAutoLogoutState = shallowRef<AutoLogoutState>({ shouldDisplayWarning: false });
         const autoLogoutState = shallowReadonly(evtAutoLogoutState);
         const autoLogoutState_notLoggedIn = shallowReadonly(
             shallowRef({ shouldDisplayWarning: false as const })
         );
 
-        dClientCtx.pr
-            .then(async ctx => {
-                if (!ctx.doWeHaveOidcInstance) {
-                    state.value = {
-                        isReady: false,
-                        oidcInitializationError: ctx.oidcInitializationError
-                    };
-                    return;
-                }
-
-                if (!ctx.isUserLoggedIn) {
-                    state.value = { isReady: true, isUserLoggedIn: false, oidc: ctx.oidc };
-                    return;
-                }
-
-                ctx.oidc.subscribeToAutoLogoutState(autoLogoutState_next => {
-                    evtAutoLogoutState.value = autoLogoutState_next;
-                });
-
-                const ctx_user = await ctx.dUser.pr;
-
-                if (ctx_user.hasCreateUserThrown) {
-                    state.value = {
-                        isReady: false,
-                        oidcInitializationError: ctx_user.initializationError
-                    };
-                    return;
-                }
-
+        dClientCtx.pr.then(async ctx => {
+            if (!ctx.doWeHaveOidcInstance) {
                 state.value = {
-                    isReady: true,
-                    isUserLoggedIn: true,
-                    oidc: ctx.oidc,
-                    user: ctx_user.user
+                    isReady: false,
+                    oidcInitializationError: ctx.oidcInitializationError
                 };
-            })
-            .catch(error => {
-                unexpectedError.value = { error };
+                return;
+            }
+
+            if (!ctx.isUserLoggedIn) {
+                state.value = { isReady: true, isUserLoggedIn: false, oidc: ctx.oidc };
+                return;
+            }
+
+            ctx.oidc.subscribeToAutoLogoutState(autoLogoutState_next => {
+                evtAutoLogoutState.value = autoLogoutState_next;
             });
+
+            const ctx_user = await ctx.dUser.pr;
+
+            if (ctx_user.hasCreateUserThrown) {
+                state.value = {
+                    isReady: false,
+                    oidcInitializationError: ctx_user.initializationError
+                };
+                return;
+            }
+
+            state.value = {
+                isReady: true,
+                isUserLoggedIn: true,
+                oidc: ctx.oidc,
+                user: ctx_user.user
+            };
+        });
 
         const getLogin = (() => {
             let login: Oidc_vue.NotLoggedIn["login"] | undefined;
@@ -382,10 +364,6 @@ export function createUtils<User>(params: {
                 const state_current = state.value;
 
                 if (!hasHydrated.value || !state_current.isReady) {
-                    if (hasHydrated.value && unexpectedError.value !== undefined) {
-                        throw unexpectedError.value.error;
-                    }
-
                     return id<Oidc_vue.NotReady>({
                         isOidcReady: false,
                         autoLogoutState: autoLogoutState_notLoggedIn,
@@ -500,7 +478,6 @@ export function createUtils<User>(params: {
 
     const { getOidc } = (() => {
         let oidc_cached: Oidc<User> | undefined = undefined;
-        const prClientCtx = dClientCtx.pr.catch(() => new Promise<never>(() => {}));
 
         function getOidc(params?: { assert?: undefined }): Promise<Oidc<User>>;
         function getOidc(params: { assert: "user logged in" }): Promise<Oidc.LoggedIn<User>>;
@@ -520,7 +497,7 @@ export function createUtils<User>(params: {
 
             triggerClientInitializationIfNotAlreadyDone();
 
-            const ctx = await prClientCtx;
+            const ctx = await dClientCtx.pr;
 
             if (params?.assert === "user logged in") {
                 if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
@@ -675,12 +652,14 @@ export function createUtils<User>(params: {
                 return;
             }
 
-            if (!ctx.doWeHaveOidcInstance) {
-                throw ctx.oidcInitializationError;
-            }
+            if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
+                if (!ctx.doWeHaveOidcInstance) {
+                    throw ctx.oidcInitializationError;
+                }
 
-            if (!ctx.isUserLoggedIn && ctx.oidc.initializationError !== undefined) {
-                throw ctx.oidc.initializationError;
+                if (ctx.oidc.initializationError !== undefined) {
+                    throw ctx.oidc.initializationError;
+                }
             }
 
             const returnToUrl = toFullyQualifiedUrl({
@@ -720,7 +699,7 @@ export function createUtils<User>(params: {
                               returnToUrl
                           }
                 );
-                assert(false, "333203");
+                assert(false, "51736094");
             }
 
             const ctx_user = await ctx.dUser.pr;

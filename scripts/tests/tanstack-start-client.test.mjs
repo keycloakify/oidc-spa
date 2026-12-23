@@ -145,6 +145,7 @@ function fixture({ browser = true, loggedIn = true, envNames = [] } = {}) {
         createCoreOidc: async params => {
             record.coreCalls++;
             if (control.coreThrow) throw control.coreThrow;
+            if (control.sharedOidc) return control.sharedOidc;
             const common = {
                 issuerUri: params.issuerUri,
                 clientId: params.clientId,
@@ -392,6 +393,23 @@ for (const adapter of ["react", "tanstack-start"]) {
         adapter === "react"
             ? utils.enforceLogin(reactRouterArgs("/private"), async () => {})
             : utils.enforceLogin(navigation());
+
+    test(`${adapter}: a second instance observes the cached user and subsequent updates`, async () => {
+        const f = fixture();
+        let revision = 0;
+        const first = f.createUtils(() => ({ revision: ++revision }), { mode: "mock" });
+        const sharedOidc = await first.getOidc();
+        const cachedUser = await sharedOidc.getUser();
+
+        f.control.sharedOidc = sharedOidc;
+        const second = createUtils(f);
+        await enforceLogin(second);
+        const render = () => f.render(second.useOidc, { assert: "user logged in" });
+        assert.equal(render().user, cachedUser);
+        f.commit();
+        await sharedOidc.refreshUser();
+        assert.equal(render().user.revision, 2);
+    });
 
     test(`${adapter}: authorization uses the pending destination only for React Router`, async () => {
         const f = fixture();

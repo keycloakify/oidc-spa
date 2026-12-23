@@ -253,9 +253,11 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                         }
                     });
 
+                    let user: User;
+
                     try {
                         // Initialize from the current tokens; refreshUser() explicitly renews them.
-                        await oidc.getUser();
+                        user = await oidc.getUser();
                     } catch (error) {
                         unsubscribeFromUserChange();
                         assert(error instanceof OidcInitializationError, "3440334");
@@ -266,7 +268,11 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                         break resolve_dUser;
                     }
 
-                    assert(evtUser !== undefined, "293302");
+                    // getUser() may return an already cached user without triggering
+                    // the subscription if another instance initialized the user first.
+                    if (evtUser === undefined) {
+                        evtUser = createStatefulEvt(() => user);
+                    }
 
                     dUser.resolve({
                         hasCreateUserThrown: false,
@@ -995,7 +1001,7 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                                   returnToUrl: routingCtx.returnToUrl
                               }
                     );
-                    assert(false, "333203");
+                    assert(false, "48144854");
                 }
 
                 const ctx_user = await ctx.dUser.pr;

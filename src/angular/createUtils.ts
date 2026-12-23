@@ -3,7 +3,6 @@ import {
     APP_BOOTSTRAP_LISTENER,
     computed,
     DestroyRef,
-    ErrorHandler,
     inject,
     InjectionToken,
     Injector,
@@ -30,6 +29,7 @@ import { defer, finalize, from, switchMap } from "rxjs";
 import type { CreateClientUser, Oidc_angular, Oidc, OidcSpaUtils, RuntimeConfigs } from "./types";
 import { OidcInitializationError } from "../core/OidcInitializationError";
 import { Deferred } from "../tools/Deferred";
+import { isBrowser } from "../tools/isBrowser";
 import { assert } from "../tools/tsafe/assert";
 import { id } from "../tools/tsafe/id";
 import type { OptionallyAsyncGetterOrDirectValue } from "../tools/GetterOrDirectValue";
@@ -129,11 +129,11 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                     void,
                     RuntimeConfigs
                 >
-            ): Promise<void> {
-                if (hasStarted) return prInitialized;
+            ): void {
+                if (hasStarted) return;
                 hasStarted = true;
 
-                const prInitialization = (async () => {
+                void (async () => {
                     let runtimeConfigs: RuntimeConfigs;
 
                     isRunningGetRuntimeConfigs = true;
@@ -278,43 +278,39 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                     resolve_dUser: {
                         const { hasResolved, value: ctx } = dClientCtx.getState();
 
-                        assert(hasResolved, "49332832");
+                        assert(hasResolved, "65364071");
 
-                        if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
+                        if (!ctx.doWeHaveOidcInstance) {
+                            break resolve_dUser;
+                        }
+
+                        if (!ctx.isUserLoggedIn) {
                             break resolve_dUser;
                         }
 
                         const { oidc, dUser } = ctx;
-                        void dUser.pr.catch(() => {});
 
-                        registerCleanup(
-                            oidc.subscribeToAutoLogoutState(state => autoLogoutState.set(state))
-                                .unsubscribeFromAutoLogoutState
-                        );
-
-                        let user: WritableSignal<User> | undefined = undefined;
+                        let userSignal: WritableSignal<User> | undefined = undefined;
 
                         const unsubscribeFromUserChange = registerCleanup(
-                            oidc.subscribeToUserChange(({ user: user_next }) => {
+                            oidc.subscribeToUserChange(({ user }) => {
                                 if (destroyed) return;
-                                if (user === undefined) {
-                                    user = signal(user_next);
+                                if (userSignal === undefined) {
+                                    userSignal = signal(user);
                                 } else {
-                                    user.set(user_next);
+                                    userSignal.set(user);
                                 }
                             }).unsubscribeFromUserChange
                         );
 
+                        let user: User;
+
                         try {
                             // Initialize from the current tokens; refreshUser() explicitly renews them.
-                            const user_initial = await oidc.getUser();
-                            // A cached user may be returned without a new notification.
-                            user ??= signal(user_initial);
+                            user = await oidc.getUser();
                         } catch (error) {
                             unsubscribeFromUserChange();
-                            if (!(error instanceof OidcInitializationError)) {
-                                throw error;
-                            }
+                            assert(error instanceof OidcInitializationError, "46070381");
                             dUser.resolve({
                                 hasCreateUserThrown: true,
                                 initializationError: error
@@ -322,26 +318,18 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                             break resolve_dUser;
                         }
 
-                        assert(user !== undefined, "293302");
+                        // getUser() may return an already cached user without triggering
+                        // the subscription if another instance initialized the user first.
+                        if (userSignal === undefined) {
+                            userSignal = signal(user);
+                        }
 
                         dUser.resolve({
                             hasCreateUserThrown: false,
-                            user: user.asReadonly()
+                            user: userSignal.asReadonly()
                         });
                     }
                 })();
-
-                prInitialization.catch(error => {
-                    const { hasResolved, value: ctx } = dClientCtx.getState();
-
-                    if (!hasResolved) {
-                        dClientCtx.reject(error);
-                    } else if (ctx.doWeHaveOidcInstance && ctx.isUserLoggedIn) {
-                        ctx.dUser.reject(error);
-                    }
-                });
-
-                return prInitialized;
             }
 
             return { initialize };
@@ -362,9 +350,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
         const state = signal<Oidc_angular<User>>(pending);
         const getSnapshot = computed(() => (hasHydrated() ? state() : pending));
 
-        const prInitialized = (async () => {
-            const ctx = await dClientCtx.pr;
-
+        dClientCtx.pr.then(async ctx => {
             if (destroyed) return;
 
             if (!ctx.doWeHaveOidcInstance) {
@@ -388,6 +374,11 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             }
 
             const { oidc, dUser } = ctx;
+            registerCleanup(
+                oidc.subscribeToAutoLogoutState(state => autoLogoutState.set(state))
+                    .unsubscribeFromAutoLogoutState
+            );
+
             const ctx_user = await dUser.pr;
 
             if (destroyed) return;
@@ -416,8 +407,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                 user: ctx_user.user,
                 refreshUser: oidc.refreshUser
             });
-        })();
-        void prInitialized.catch(() => {});
+        });
 
         // Preserve live property reads in Angular templates and injected services.
         const oidc = new Proxy({} as Oidc_angular<User>, {
@@ -446,13 +436,11 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
 
         const { getOidc } = (() => {
             let oidc_cached: Oidc<User> | undefined = undefined;
-            // Unexpected initialization failures are reported by Angular's ErrorHandler.
-            const prClientCtx = dClientCtx.pr.catch(() => new Promise<never>(() => {}));
 
             async function getOidc(params?: {
                 assert?: "user logged in" | "user not logged in";
             }): Promise<Oidc<User>> {
-                const ctx = await prClientCtx;
+                const ctx = await dClientCtx.pr;
 
                 if (params?.assert === "user logged in") {
                     if (!ctx.doWeHaveOidcInstance || !ctx.isUserLoggedIn) {
@@ -664,15 +652,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                         dRuntime = new Deferred<Runtime>();
                     });
                 }
-                const prInitialized = runtime.initialize(getRuntimeConfigsOrRuntimeConfigs);
-                const errorHandler = inject(ErrorHandler, { optional: true });
-                void prInitialized.catch(error => {
-                    if (errorHandler !== null) {
-                        errorHandler.handleError(error);
-                    } else {
-                        console.error(error);
-                    }
-                });
+                runtime.initialize(getRuntimeConfigsOrRuntimeConfigs);
             })
         ]);
     }
@@ -702,7 +682,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
     async function getOidc(params?: {
         assert?: "user logged in" | "user not logged in";
     }): Promise<Oidc<User>> {
-        if (typeof window === "undefined" || typeof window.document === "undefined") {
+        if (!isBrowser) {
             throw new Error("oidc-spa: getOidc() can't be used on the server");
         }
         const runtime = await dRuntime.pr;
@@ -744,10 +724,10 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                                 "must return false from shouldInjectAccessToken before reading authentication state."
                         );
                     }, 4_000);
-                    return from(runtime.prClientCtx.catch(() => undefined)).pipe(
+                    return from(runtime.prClientCtx).pipe(
                         switchMap(ctx => {
                             if (
-                                !ctx?.doWeHaveOidcInstance ||
+                                !ctx.doWeHaveOidcInstance ||
                                 !ctx.isUserLoggedIn ||
                                 !(decision ?? evaluate())
                             ) {
@@ -857,7 +837,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                               returnToUrl
                           }
                 );
-                assert(false, "333203");
+                assert(false, "61092380");
             }
 
             const ctx_user = await ctx.dUser.pr;

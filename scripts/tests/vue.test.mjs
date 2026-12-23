@@ -4,6 +4,8 @@ import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
 import { runInNewContext } from "node:vm";
 import { test } from "node:test";
+import { once } from "node:events";
+import { Worker, workerData } from "node:worker_threads";
 import { build } from "esbuild";
 import {
     createHydrationRenderer,
@@ -188,6 +190,41 @@ function loggedOut(login = () => new Promise(() => {})) {
     };
 }
 
+// Run fatal initialization failures in isolation so node:test can observe the crash.
+if (workerData?.failureStage) {
+    const { oidcSpa } = load({
+        createOidc: () => {
+            if (workerData.failureStage === "client") throw new Error("unexpected core failure");
+            return {
+                ...loggedOut(),
+                isUserLoggedIn: true,
+                getUser: async () => {
+                    throw new Error("unexpected getUser failure");
+                },
+                subscribeToUserChange: () => ({ unsubscribeFromUserChange() {} }),
+                subscribeToAutoLogoutState: () => ({ unsubscribeFromAutoLogoutState() {} })
+            };
+        }
+    });
+    const utils = oidcSpa
+        .withUser(() => ({}))
+        .withRuntimeConfigs(realConfigs)
+        .createUtils();
+    void utils.getOidc();
+    await flush();
+    process.exit(0);
+}
+
+for (const failureStage of ["client", "user"]) {
+    test(`unexpected ${failureStage} errors are fatal`, async () => {
+        const worker = new Worker(new URL(import.meta.url), { workerData: { failureStage } });
+        await assert.rejects(
+            once(worker, "exit"),
+            failureStage === "client" ? /unexpected core failure/ : /Wrong assert: "\d+"/
+        );
+    });
+}
+
 test("Vue export exposes router-based utilities without a React runtime dependency", () => {
     for (const path of Object.keys(metafile.inputs)) {
         assert.doesNotMatch(path, /react|angular|tanstack/);
@@ -340,25 +377,16 @@ test("reactive template consumers safely skip user access when logged out", asyn
     app.unmount();
 });
 
-test("user-change notifications update rendered consumers even when user identity is retained", async () => {
-    const user = { revision: 1 };
-    let publishUser;
-    const { oidcSpa } = load({
-        createOidc: () => ({
-            ...loggedOut(),
-            isUserLoggedIn: true,
-            getUser: async () => user,
-            subscribeToUserChange: callback => {
-                publishUser = callback;
-                return { unsubscribeFromUserChange() {} };
-            },
-            subscribeToAutoLogoutState: () => ({ unsubscribeFromAutoLogoutState() {} })
-        })
-    });
-    const utils = oidcSpa
-        .withUser(() => user)
-        .withRuntimeConfigs(realConfigs)
-        .createUtils();
+test("a second Vue instance renders the cached user and subsequent updates", async () => {
+    let sharedOidc;
+    const { oidcSpa } = load({ createOidc: () => sharedOidc });
+    let revision = 0;
+    const base = oidcSpa.withUser(() => ({ revision: ++revision }));
+    const first = base.withRuntimeConfigs({ mode: "mock" }).createUtils();
+    sharedOidc = await first.getOidc();
+    const cachedUser = await sharedOidc.getUser();
+
+    const utils = base.withRuntimeConfigs(realConfigs).createUtils();
     const Child = defineComponent({
         setup() {
             const { user } = utils.useOidc({ assert: "user logged in" });
@@ -370,10 +398,9 @@ test("user-change notifications update rendered consumers even when user identit
     await flush();
     const oidc = await utils.getOidc();
     assert.equal(text(app.root), "1");
-    user.revision++;
-    publishUser({ user });
+    assert.equal(await oidc.getUser(), cachedUser);
+    await sharedOidc.refreshUser();
     await nextTick();
-    assert.equal(await oidc.getUser(), user);
     assert.equal(text(app.root), "2");
     app.unmount();
 });
@@ -869,53 +896,6 @@ test("token requests preserve the pending destination while the guard waits for 
     await guard;
     assert.equal(utils.useOidc({ assert: "user logged in" }).user.value, user);
 });
-
-for (const stage of ["client", "user"]) {
-    test(`unexpected ${stage} errors propagate to Vue's component error handler and route guards`, async t => {
-        const failure = new Error("unexpected failure");
-        const log = t.mock.method(console, "error", () => {});
-        const { oidcSpa } = load({
-            createOidc: () => {
-                if (stage === "client") throw failure;
-                return {
-                    ...loggedOut(),
-                    isUserLoggedIn: true,
-                    getUser: async () => {
-                        throw failure;
-                    },
-                    subscribeToUserChange: () => ({ unsubscribeFromUserChange() {} }),
-                    subscribeToAutoLogoutState: () => ({ unsubscribeFromAutoLogoutState() {} })
-                };
-            }
-        });
-        const utils = oidcSpa
-            .withUser(() => ({}))
-            .withRuntimeConfigs(realConfigs)
-            .createUtils();
-        const app = mount(
-            defineComponent({
-                setup() {
-                    const oidc = utils.useOidc();
-                    return () => (oidc.value.isOidcReady ? "Ready" : "Loading");
-                }
-            })
-        );
-        let settled = false;
-        void utils.getOidc().then(
-            () => (settled = true),
-            () => (settled = true)
-        );
-        await flush();
-        assert.equal(app.errors[0], failure);
-        assert.equal(settled, stage === "user");
-        if (stage === "client") assert.equal(log.mock.calls[0]?.arguments[0], failure);
-        await assert.rejects(
-            utils.enforceLogin({ fullPath: "/account" }, createTestRouter()),
-            error => error === failure
-        );
-        app.unmount();
-    });
-}
 
 test("server imports and reads never initialize browser authentication", async () => {
     const { oidcSpa } = load({ browser: false });
