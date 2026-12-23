@@ -436,6 +436,8 @@ export type OidcTokens = OidcTokens.WithRefreshToken | OidcTokens.WithoutRefresh
 export namespace OidcTokens {
     export type Common = {
         accessToken: string;
+        /** Whether the token endpoint issued this access token with token_type "DPoP". */
+        isAccessTokenDPoPBound: boolean;
         /** Millisecond epoch in the server's time */
         accessTokenExpirationTime: number;
         idToken: string;
@@ -450,12 +452,18 @@ export namespace OidcTokens {
     export type WithRefreshToken = Common & {
         hasRefreshToken: true;
         refreshToken: string;
+        /**
+         * Undefined when we sent a DPoP proof but received a Bearer access token.
+         * The server may have bound only the refresh token (RFC 9449, section 5).
+         */
+        isRefreshTokenDPoPBound: boolean | undefined;
         refreshTokenExpirationTime: number | undefined;
     };
 
     export type WithoutRefreshToken = Common & {
         hasRefreshToken: false;
         refreshToken?: never;
+        isRefreshTokenDPoPBound?: never;
         refreshTokenExpirationTime?: never;
     };
 }

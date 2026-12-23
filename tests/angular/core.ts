@@ -14,6 +14,7 @@ export function createCoreController() {
     let tokens: OidcTokens = {
         hasRefreshToken: false,
         accessToken: "access-token-1",
+        isAccessTokenDPoPBound: false,
         accessTokenExpirationTime: Date.now() + 3600_000,
         idToken: "id-token",
         idTokenClaims: {

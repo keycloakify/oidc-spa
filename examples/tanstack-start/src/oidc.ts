@@ -134,9 +134,7 @@ export const { useOidc, getOidc, enforceLogin, oidcFnMiddleware, oidcRequestMidd
                         idleSessionLifetimeInSeconds: parseInt(
                             process.env["AUTH0_SSO_SESSION_IDLE_SECONDS"]
                         ),
-                        autoLogout_returnToUrl,
-                        // DPoP is only available for paying Auth0 customer.
-                        disableDPoP: true
+                        autoLogout_returnToUrl
                     },
                     server: {
                         accessTokenValidationMethod: "offline JWT validation",

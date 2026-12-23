@@ -63,8 +63,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     idleSessionLifetimeInSeconds: parseInt(
                         import.meta.env.VITE_AUTH0_SSO_SESSION_IDLE_SECONDS!
                     ),
-                    // This Auth0 tenant does not support DPoP.
-                    disableDPoP: true,
                     debugLogs: true
                 };
             case "EntraID":

@@ -73,8 +73,6 @@ export const appConfig: ApplicationConfig = {
             },
             idleSessionLifetimeInSeconds: parseInt(env['AUTH0_SSO_SESSION_IDLE_SECONDS']),
             autoLogout_returnToUrl,
-            // DPoP is only available for paying Auth0 customer.
-            disableDPoP: true,
             debugLogs: true,
           };
         case 'EntraID':

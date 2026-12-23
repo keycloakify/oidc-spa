@@ -11,6 +11,7 @@ function makeTokens(claims: Partial<IdTokenClaims> = {}, accessToken = "opaque-t
     return {
         hasRefreshToken: false,
         accessToken,
+        isAccessTokenDPoPBound: false,
         accessTokenExpirationTime: 2_000_000,
         idToken: "id-token",
         idTokenClaims: {

@@ -2,6 +2,7 @@ import { assert } from "../tools/tsafe/assert";
 import { generateES256DPoPProof } from "../tools/generateES256DPoPProof";
 import { prModuleCreateOidc } from "./earlyInit_prModuleCreateOidc";
 import { setGlobalDPoPInterceptorMode } from "./earlyInit_DPoP_mode";
+import type { OidcTokens } from "./types";
 
 type DPoPState = import("./createOidc").Exports_DPoP.DPoPState;
 
@@ -192,56 +193,39 @@ function registerGetAppServerDateNow(params: {
     );
 }
 
-const accessTokenConfigIdEntries: {
+const tokensConfigIdEntries: {
     configId: string;
-    accessToken: string;
-    getServerDateNow: () => number;
+    tokens: Pick<OidcTokens, "accessToken" | "isAccessTokenDPoPBound" | "getServerDateNow">;
 }[] = [];
 
 function registerAccessTokenForDPoP(params: {
     configId: string;
-    accessToken: string;
-    getServerDateNow: () => number;
+    tokens: Pick<OidcTokens, "accessToken" | "isAccessTokenDPoPBound" | "getServerDateNow">;
 }) {
-    const { configId, accessToken, getServerDateNow } = params;
+    const { configId, tokens } = params;
 
-    update_get_server_date_now: {
-        const entry = accessTokenConfigIdEntries.find(
-            entry => entry.configId === configId && entry.accessToken === accessToken
-        );
-
-        if (entry == undefined) {
-            break update_get_server_date_now;
-        }
-
-        entry.getServerDateNow = getServerDateNow;
-
-        return;
-    }
-
-    for (const entry of accessTokenConfigIdEntries) {
+    for (const entry of tokensConfigIdEntries) {
         if (entry.configId !== configId) {
             continue;
         }
 
         setTimeout(() => {
-            const index = accessTokenConfigIdEntries.indexOf(entry);
+            const index = tokensConfigIdEntries.indexOf(entry);
 
             if (index === -1) {
                 return;
             }
 
-            accessTokenConfigIdEntries.splice(index, 1);
+            tokensConfigIdEntries.splice(index, 1);
         }, 30_000);
     }
 
-    const entry_new: (typeof accessTokenConfigIdEntries)[number] = {
+    const entry_new: (typeof tokensConfigIdEntries)[number] = {
         configId,
-        accessToken,
-        getServerDateNow
+        tokens
     };
 
-    accessTokenConfigIdEntries.push(entry_new);
+    tokensConfigIdEntries.push(entry_new);
 }
 
 const nonceEntriesByConfigId: { [configId: string]: { origin: string; nonce: string }[] | undefined } =
@@ -288,15 +272,15 @@ function generateMaterialToUpgradeBearerRequestToDPoP(params: {
         };
     }
 
-    const entry = accessTokenConfigIdEntries.find(entry => entry.accessToken === accessToken);
+    const entry = tokensConfigIdEntries.find(entry => entry.tokens.accessToken === accessToken);
 
-    if (entry === undefined) {
+    if (entry === undefined || !entry.tokens.isAccessTokenDPoPBound) {
         return {
             isHandled: false
         };
     }
 
-    const { configId, getServerDateNow } = entry;
+    const { configId, tokens } = entry;
 
     const prKeyPair = (async () => {
         const dpopState = await getDpopState_assertPresent({ configId });
@@ -317,7 +301,7 @@ function generateMaterialToUpgradeBearerRequestToDPoP(params: {
             accessToken,
             httpMethod,
             nonce: nonceEntries.find(entry => entry.origin === origin)?.nonce,
-            getServerDateNow
+            getServerDateNow: tokens.getServerDateNow
         });
 
     return {
@@ -387,11 +371,12 @@ function registerInterceptors() {
             let hasLoggedFetchLaterWarning = false;
 
             const fetchProxy: typeof fetch = async (input, init) => {
-                if (accessTokenConfigIdEntries.length === 0) {
+                if (tokensConfigIdEntries.length === 0) {
                     return fetch(input, init);
                 }
 
-                let request = input instanceof Request ? input : new Request(input, init);
+                // Token substitution can pass a Request with the restored Authorization header in init.
+                let request = new Request(input, init);
 
                 const fetch_ctx: (request: Request) => Promise<Response> = (() => {
                     if (!init) {
@@ -614,16 +599,16 @@ function registerInterceptors() {
                     nonce,
                     getServerDateNow: await (async () => {
                         use_oidc_server_time: {
-                            const { getServerDateNow } =
-                                accessTokenConfigIdEntries
-                                    .filter(entry => entry.configId === configId)
-                                    .reverse()
-                                    .find(() => true) ?? {};
+                            const entry = tokensConfigIdEntries
+                                .filter(entry => entry.configId === configId)
+                                .reverse()
+                                .at(0);
 
-                            if (getServerDateNow === undefined) {
+                            if (entry === undefined) {
                                 break use_oidc_server_time;
                             }
-                            return getServerDateNow;
+
+                            return entry.tokens.getServerDateNow;
                         }
 
                         use_app_server_time: {

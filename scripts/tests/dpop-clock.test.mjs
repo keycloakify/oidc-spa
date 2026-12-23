@@ -11,15 +11,17 @@ import { build } from "esbuild";
 const stubs = {
     "./earlyInit_prModuleCreateOidc": `
         export const prModuleCreateOidc = Promise.resolve({
-            registerExports_DPoP: exports => { fixture.dpop = exports; }
+            registerExports_DPoP: exports => { fixture.dpop = exports; },
+            registerExports_tokenSubstitution: exports => { fixture.tokenSubstitution = exports; }
         });
     `,
     "../vendor/frontend/oidc-client-ts": `
         export class UserManager {
             constructor(settings) { this.settings = settings; }
-            async signinRedirectCallback() {
+            signinRedirectCallback() { return this.exchangeTokens(); }
+            async exchangeTokens() {
                 if (this.settings.dpop) {
-                    const keys = await window.crypto.subtle.generateKey(
+                    const keys = this.keys ??= await window.crypto.subtle.generateKey(
                         { name: "ECDSA", namedCurve: "P-256" }, false, ["sign", "verify"]
                     );
                     await this.settings.dpop.store.set(this.settings.client_id, { keys });
@@ -41,12 +43,24 @@ const stubs = {
         export class InMemoryWebStorage {}
     `,
     "./loginSilent": `
-        export const createLoginSilent = () => ({
-            loginSilent: async () => ({
-                outcome: "got auth response from iframe",
-                authResponse: { state: "fixture-state", code: "fixture-code" }
-            })
-        });
+        export const createLoginSilent = ({ oidcClientTsUserManager }) => {
+            let firstCall = true;
+            return {
+                loginSilent: async () => {
+                    if (firstCall) {
+                        firstCall = false;
+                        return {
+                            outcome: "got auth response from iframe",
+                            authResponse: { state: "fixture-state", code: "fixture-code" }
+                        };
+                    }
+                    return {
+                        outcome: "token refreshed using refresh token",
+                        oidcClientTsUser: await oidcClientTsUserManager.exchangeTokens()
+                    };
+                }
+            };
+        };
     `,
     "./evtIsUserActive": `
         export const createEvtIsUserActive = () => ({
@@ -58,8 +72,9 @@ const stubs = {
 const { outputFiles } = await build({
     stdin: {
         contents: `
-            export { createOidc, registerExports_earlyInit, registerExports_DPoP } from "./src/core/createOidc";
+            export { createOidc, registerExports_earlyInit, registerExports_DPoP, registerExports_tokenSubstitution } from "./src/core/createOidc";
             export { DPoP } from "./src/core/earlyInit_DPoP";
+            export { tokenSubstitution } from "./src/core/earlyInit_tokenSubstitution";
             export { setHomeUrlAndValidRedirectUri } from "./src/core/earlyInit_homeUrlAndValidRedirectUri";
             export { createGetAppServerDateNow } from "./src/tools/createGetAppServerDateNow";
             export { createOidcClientTsUserToTokens } from "./src/core/oidcClientTsUserToTokens";
@@ -89,7 +104,8 @@ const flush = async () => {
     for (let i = 0; i < 80; i++) await Promise.resolve();
 };
 const epoch = 1_700_000_000_000;
-const encodeJwt = claims => `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.signature`;
+const encodeJwt = claims =>
+    `e30.${Buffer.from(JSON.stringify(claims)).toString("base64url")}.${"A".repeat(86)}`;
 const readProof = proof => JSON.parse(Buffer.from(proof.split(".")[1], "base64url"));
 
 function storage() {
@@ -111,6 +127,7 @@ async function load(options = {}) {
     const heads = [];
     const exchanges = [];
     const resources = [];
+    const resourceRequests = [];
     const navigator = { onLine: options.online ?? true };
     const localNow = () => epoch + mono + sleepMs + skew;
     const serverNow = () => epoch + mono + sleepMs;
@@ -141,22 +158,27 @@ async function load(options = {}) {
         beforeExchange: options.beforeExchange && (() => options.beforeExchange(browser)),
         issueTokens: settings => {
             const iat = Math.floor(serverNow() / 1000);
+            fixture.accessToken = encodeJwt({ iat, exp: iat + 3600 });
             return {
-                access_token: encodeJwt({ iat, exp: iat + 3600 }),
+                access_token: fixture.accessToken,
                 id_token: encodeJwt({ sub: "user", sid: "session", iat, exp: iat + 3600 }),
                 refresh_token: "opaque-refresh-token",
                 scope: settings.scope,
-                token_type: settings.dpop ? "DPoP" : "Bearer",
+                token_type: settings.dpop ? fixture.tokenType : "Bearer",
                 __oidc_spa_localTimeWhenTokenIssued: localNow(),
                 __oidc_spa_tokenResponse: { expires_in: 3600 }
             };
-        }
+        },
+        tokenType: "DPoP"
     };
     const location = new URL("https://app.test/app/route");
     const document = { cookie: "", addEventListener() {}, removeEventListener() {} };
     const window = {
         location,
         document,
+        WebSocket: class {
+            send() {}
+        },
         crypto: webcrypto,
         setTimeout,
         clearTimeout,
@@ -177,7 +199,10 @@ async function load(options = {}) {
                 return new Response(null);
             }
             assert.equal(request.url, "https://api.test/todos");
-            resources.push(readProof(request.headers.get("DPoP")));
+            resourceRequests.push(request);
+            if (request.headers.has("DPoP")) {
+                resources.push(readProof(request.headers.get("DPoP")));
+            }
             return new Response(null);
         }
     };
@@ -186,6 +211,7 @@ async function load(options = {}) {
         heads,
         exchanges,
         resources,
+        resourceRequests,
         fixture,
         window,
         response,
@@ -240,6 +266,8 @@ async function load(options = {}) {
         Request,
         Response,
         Headers,
+        FormData,
+        Blob,
         AbortController,
         DOMException,
         atob,
@@ -274,8 +302,16 @@ async function load(options = {}) {
         enableRoutingCookie: false,
         getRedirectAuthResponse: () => ({ authResponse: undefined })
     });
-    api.DPoP({ mode: "auto" }).enableDPoP();
+    api.DPoP({ mode: options.mode ?? "auto" }).enableDPoP();
+    if (options.tokenSubstitution) {
+        api.tokenSubstitution({
+            trustedExternalResourceServers: ["api.test"]
+        }).enableTokenSubstitution();
+    }
     await flush();
+    if (options.tokenSubstitution) {
+        api.registerExports_tokenSubstitution(fixture.tokenSubstitution);
+    }
     const original = fixture.dpop;
     api.registerExports_DPoP({
         ...original,
@@ -405,6 +441,147 @@ test("the first proof uses app time, then token-derived time takes precedence", 
     assert.equal(browser.resources[0].iat, Math.floor(browser.serverNow() / 1000));
 });
 
+test("auto uses the returned token type for each access token and keeps sending refresh proofs", async () => {
+    const browser = await load();
+    browser.fixture.tokenType = "bEaReR";
+    const oidc = await browser.create();
+
+    for (const tokenType of ["bEaReR", "dPoP", "Bearer"]) {
+        if (tokenType !== browser.fixture.tokenType) {
+            browser.elapse(1_000);
+            browser.fixture.tokenType = tokenType;
+            await oidc.renewTokens();
+            assert.equal(browser.exchanges.at(-1).iat, Math.floor(browser.serverNow() / 1000));
+        }
+
+        const pending = oidc.getTokens();
+        await browser.advance(0);
+        const tokens = await pending;
+        const bound = tokenType === "dPoP";
+        assert.equal(tokens.isAccessTokenDPoPBound, bound);
+        assert.equal(tokens.isRefreshTokenDPoPBound, bound ? true : undefined);
+
+        await browser.window.fetch("https://api.test/todos", {
+            headers: { Authorization: `Bearer ${tokens.accessToken}` }
+        });
+        const { headers } = browser.resourceRequests.at(-1);
+        assert.equal(headers.get("Authorization"), `${bound ? "DPoP" : "Bearer"} ${tokens.accessToken}`);
+        assert.equal(headers.has("DPoP"), bound);
+    }
+
+    assert.equal(browser.exchanges.length, 3);
+});
+
+for (const tokenType of ["Bearer", "DPoP"]) {
+    test(`fetch(Request, init) honors overrides for a ${tokenType} access token`, async () => {
+        const browser = await load();
+        browser.fixture.tokenType = tokenType;
+        const oidc = await browser.create();
+        const pending = oidc.getAccessToken();
+        await browser.advance(0);
+        const accessToken = await pending;
+
+        const request = new Request("https://api.test/todos", {
+            headers: { Authorization: "Bearer old-token" }
+        });
+        await browser.window.fetch(request, {
+            method: "POST",
+            headers: { Authorization: `Bearer ${accessToken}` },
+            body: "new todo"
+        });
+
+        const [sent] = browser.resourceRequests;
+        assert.equal(sent.method, "POST");
+        assert.equal(await sent.text(), "new todo");
+        assert.equal(sent.headers.get("Authorization"), `${tokenType} ${accessToken}`);
+        assert.equal(sent.headers.has("DPoP"), tokenType === "DPoP");
+        if (tokenType === "DPoP") assert.equal(browser.resources[0].htm, "POST");
+    });
+
+    test(`token substitution restores the real ${tokenType} token before DPoP processing`, async () => {
+        const browser = await load({ tokenSubstitution: true });
+        browser.fixture.tokenType = tokenType;
+        const oidc = await browser.create();
+        const pending = oidc.getAccessToken();
+        await browser.advance(0);
+        const placeholder = await pending;
+        assert.match(placeholder, /_placeholder_/);
+
+        await browser.window.fetch("https://api.test/todos", {
+            headers: { Authorization: `Bearer ${placeholder}` }
+        });
+
+        const { headers } = browser.resourceRequests[0];
+        assert.equal(headers.get("Authorization"), `${tokenType} ${browser.fixture.accessToken}`);
+        assert.equal(headers.has("DPoP"), tokenType === "DPoP");
+    });
+
+    test(`a clock adjustment preserves the ${tokenType} scheme while renewal is in flight`, async () => {
+        const browser = await load();
+        browser.fixture.tokenType = tokenType;
+        const oidc = await browser.create();
+        const pending = oidc.getAccessToken();
+        await browser.advance(0);
+        const accessToken = await pending;
+
+        browser.fixture.issueTokens = () => new Promise(() => {});
+        browser.setSkew(0);
+        await browser.advance(5_000);
+        assert.equal(browser.heads.length, 2);
+
+        await browser.window.fetch("https://api.test/todos", {
+            headers: { Authorization: `Bearer ${accessToken}` }
+        });
+        assert.equal(
+            browser.resourceRequests[0].headers.get("Authorization"),
+            `${tokenType} ${accessToken}`
+        );
+        if (tokenType === "DPoP") {
+            assert.equal(browser.resources[0].iat, Math.floor(browser.appNow() / 1000));
+        } else {
+            assert.equal(browser.resources.length, 0);
+        }
+    });
+}
+
+test("enforced rejects a Bearer access token at initialization", async () => {
+    const browser = await load({ mode: "enforced" });
+    browser.fixture.tokenType = "Bearer";
+    await assert.rejects(browser.create(), /DPoP is enforced/);
+});
+
+test("enforced rejects a downgrade without publishing the token or blocking other clients", async () => {
+    const browser = await load({ mode: "enforced" });
+    const oidc = await browser.create();
+    const changes = [];
+    oidc.subscribeToTokensChange(tokens => changes.push(tokens));
+    const pending = oidc.getTokens();
+    await browser.advance(0);
+    const initial = await pending;
+
+    browser.elapse(1_000);
+    browser.fixture.tokenType = "Bearer";
+    await assert.rejects(oidc.renewTokens(), /DPoP is enforced/);
+    assert.equal(changes.length, 0);
+    const after = oidc.getTokens();
+    await browser.advance(0);
+    assert.equal(await after, initial);
+
+    browser.fixture.tokenType = "DPoP";
+    await browser.create({ clientId: "another-client" });
+    await oidc.renewTokens();
+    assert.equal(changes.length, 1);
+    assert.equal(changes[0].isAccessTokenDPoPBound, true);
+});
+
+test("missing and unsupported token types do not implicitly authorize Bearer fallback", async () => {
+    for (const tokenType of [undefined, "unknown", 42]) {
+        const browser = await load();
+        browser.fixture.tokenType = tokenType;
+        await assert.rejects(browser.create(), /token_type/);
+    }
+});
+
 test("multiple clients share one app-clock request", async () => {
     const browser = await load();
     await browser.create();
@@ -419,7 +596,12 @@ test("DPoP-disabled or unsupported clients do not request the app clock", async 
         { __oidcProviderMetadata: { authorization_endpoint: "https://auth.test/authorize" } }
     ]) {
         const browser = await load();
-        await browser.create(overrides);
+        const oidc = await browser.create(overrides);
+        const pending = oidc.getTokens();
+        await browser.advance(0);
+        const tokens = await pending;
+        assert.equal(tokens.isAccessTokenDPoPBound, false);
+        assert.equal(tokens.isRefreshTokenDPoPBound, false);
         assert.equal(browser.heads.length, 0);
     }
 });

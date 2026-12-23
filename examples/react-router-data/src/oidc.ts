@@ -85,8 +85,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     idleSessionLifetimeInSeconds: parseInt(
                         import.meta.env.VITE_AUTH0_SSO_SESSION_IDLE_SECONDS!
                     ),
-                    // DPoP is only available for paying Auth0 customer.
-                    disableDPoP: true,
                     debugLogs: true
                 };
             case "EntraID":

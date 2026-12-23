@@ -10,7 +10,7 @@ import { createGetAppServerDateNow } from "../tools/createGetAppServerDateNow";
 
 export function createOidcClientTsUserToTokens(params: {
     configId: string;
-    exports_DPoP: Pick<Exports_DPoP, "registerAccessTokenForDPoP"> | undefined;
+    exports_DPoP: Pick<Exports_DPoP, "isEnforced" | "registerAccessTokenForDPoP"> | undefined;
     exports_tokenSubstitution: Pick<Exports_tokenSubstitution, "getTokensPlaceholders"> | undefined;
     validRedirectUri: string;
     log: typeof console.log | undefined;
@@ -30,6 +30,36 @@ export function createOidcClientTsUserToTokens(params: {
         const { oidcClientTsUser, currentGetServerDateNow } = params;
 
         const accessToken = oidcClientTsUser.access_token;
+
+        const { isAccessTokenDPoPBound, isRefreshTokenDPoPBound } = (() => {
+            if (exports_DPoP === undefined) {
+                return { isAccessTokenDPoPBound: false, isRefreshTokenDPoPBound: false };
+            }
+
+            const { token_type } = oidcClientTsUser;
+
+            switch (typeof token_type === "string" ? token_type.toLowerCase() : undefined) {
+                case "dpop":
+                    return { isAccessTokenDPoPBound: true, isRefreshTokenDPoPBound: true };
+                case "bearer": {
+                    if (exports_DPoP.isEnforced) {
+                        throw new Error(
+                            "oidc-spa: DPoP is enforced but the IdP issued a Bearer access token."
+                        );
+                    }
+
+                    log?.("The IdP issued a Bearer access token despite the DPoP proof.");
+
+                    // The IdP may have ignored the proof or bound only the refresh token
+                    // (RFC 9449, section 5). Keep sending proofs on renewal in either case.
+                    return { isAccessTokenDPoPBound: false, isRefreshTokenDPoPBound: undefined };
+                }
+                default:
+                    throw new Error(
+                        'oidc-spa: Expected token_type "DPoP" or "Bearer" in the token response.'
+                    );
+            }
+        })();
 
         const refreshToken = oidcClientTsUser.refresh_token;
 
@@ -136,6 +166,7 @@ export function createOidcClientTsUserToTokens(params: {
 
         const tokens_common: OidcTokens.Common = {
             accessToken,
+            isAccessTokenDPoPBound,
             accessTokenExpirationTime: (() => {
                 read_from_jwt: {
                     const expirationTime = readExpirationTimeInJwt(accessToken);
@@ -185,6 +216,7 @@ export function createOidcClientTsUserToTokens(params: {
                       ...tokens_common,
                       hasRefreshToken: true,
                       refreshToken,
+                      isRefreshTokenDPoPBound,
                       refreshTokenExpirationTime: (() => {
                           for (const propertyName of [
                               "refresh_expires_at",
@@ -241,8 +273,11 @@ export function createOidcClientTsUserToTokens(params: {
         if (exports_DPoP !== undefined) {
             exports_DPoP.registerAccessTokenForDPoP({
                 configId,
-                accessToken: tokens.accessToken,
-                getServerDateNow
+                tokens: {
+                    accessToken,
+                    isAccessTokenDPoPBound,
+                    getServerDateNow: () => tokens.getServerDateNow()
+                }
             });
         }
 

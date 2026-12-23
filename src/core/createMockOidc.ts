@@ -122,6 +122,7 @@ export async function createMockOidc<User = never>(
 
     const tokens_common: OidcTokens.Common = {
         accessToken: accessToken_mock ?? ACCESS_TOKEN_MOCK_DEFAULT,
+        isAccessTokenDPoPBound: false,
         accessTokenExpirationTime: INFINITY_TIME,
         idToken: idToken_mock ?? "mocked-id-token",
         idTokenClaims: (() => {
@@ -153,6 +154,7 @@ export async function createMockOidc<User = never>(
                   ...tokens_common,
                   hasRefreshToken: true,
                   refreshToken: refreshToken_mock,
+                  isRefreshTokenDPoPBound: false,
                   refreshTokenExpirationTime: INFINITY_TIME
               })
             : id<OidcTokens.WithoutRefreshToken>({

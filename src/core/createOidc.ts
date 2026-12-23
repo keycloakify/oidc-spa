@@ -137,8 +137,7 @@ export type Exports_DPoP = {
     }) => Exports_DPoP.DPoPStore;
     registerAccessTokenForDPoP: (params: {
         configId: string;
-        accessToken: string;
-        getServerDateNow: () => number;
+        tokens: Pick<OidcTokens, "accessToken" | "isAccessTokenDPoPBound" | "getServerDateNow">;
     }) => void;
     registerGetAppServerDateNow: (params: {
         prGetAppServerDateNow: Promise<(() => number) | undefined>;
@@ -518,7 +517,7 @@ export async function createOidc_nonMemoized<User>(params: {
 
     const stateUrlParamValue_instance = generateOidcSpaBrandedStateUrlParamValue();
 
-    const shouldEnableDPoP = (() => {
+    const shouldSendDPoPProofToTokenEndpoint = (() => {
         if (disableDPoP_params) {
             log?.("DPoP explicitly disabled for this instance");
             return false;
@@ -550,13 +549,16 @@ export async function createOidc_nonMemoized<User>(params: {
 
             log?.("DPoP disabled because it's not supported by the IdP");
         } else {
-            log?.("DPoP enabled");
+            log?.("Sending DPoP proofs to the token endpoint");
         }
 
         return isSupported;
     })();
 
-    if (shouldEnableDPoP && !globalContext.has_exports_DPoP_registerGetAppServerDateNow_beenCalled) {
+    if (
+        shouldSendDPoPProofToTokenEndpoint &&
+        !globalContext.has_exports_DPoP_registerGetAppServerDateNow_beenCalled
+    ) {
         assert(exports_DPoP !== undefined, "304294");
 
         exports_DPoP.registerGetAppServerDateNow({
@@ -778,7 +780,7 @@ export async function createOidc_nonMemoized<User>(params: {
             }),
             metadata: oidcProviderMetadata,
             dpop: (() => {
-                if (!shouldEnableDPoP) {
+                if (!shouldSendDPoPProofToTokenEndpoint) {
                     return undefined;
                 }
 
@@ -1361,7 +1363,7 @@ export async function createOidc_nonMemoized<User>(params: {
 
     const { oidcClientTsUserToTokens } = createOidcClientTsUserToTokens({
         configId,
-        exports_DPoP: shouldEnableDPoP ? exports_DPoP : undefined,
+        exports_DPoP: shouldSendDPoPProofToTokenEndpoint ? exports_DPoP : undefined,
         exports_tokenSubstitution,
         validRedirectUri,
         log
@@ -1379,7 +1381,6 @@ export async function createOidc_nonMemoized<User>(params: {
     const { renewTokens } = (() => {
         let returnToUrl_ifForegroundRedirectRequired: string | undefined;
 
-        // NOTE: Cannot throw (or if it does it's our fault)
         async function renewTokens_nonMutexed() {
             const fallbackToForegroundRedirect = async (): Promise<never> => {
                 persistAuthState({ configId, state: undefined });
@@ -1598,26 +1599,28 @@ export async function createOidc_nonMemoized<User>(params: {
                     break;
             }
 
-            currentTokens = await oidcClientTsUserToTokens({
-                oidcClientTsUser,
-                currentGetServerDateNow: currentTokens.getServerDateNow
-            });
-
-            if (getPersistedAuthState({ configId }) !== undefined) {
-                persistAuthState({
-                    configId,
-                    state: {
-                        stateDescription: "logged in",
-                        refreshTokenExpirationTime: currentTokens.refreshTokenExpirationTime,
-                        serverDateNow: currentTokens.getServerDateNow(),
-                        idleSessionLifetimeInSeconds
-                    }
+            try {
+                currentTokens = await oidcClientTsUserToTokens({
+                    oidcClientTsUser,
+                    currentGetServerDateNow: currentTokens.getServerDateNow
                 });
+
+                if (getPersistedAuthState({ configId }) !== undefined) {
+                    persistAuthState({
+                        configId,
+                        state: {
+                            stateDescription: "logged in",
+                            refreshTokenExpirationTime: currentTokens.refreshTokenExpirationTime,
+                            serverDateNow: currentTokens.getServerDateNow(),
+                            idleSessionLifetimeInSeconds
+                        }
+                    });
+                }
+
+                Array.from(onTokenChanges).forEach(onTokenChange => onTokenChange(currentTokens));
+            } finally {
+                completeLoginOrRefreshProcess();
             }
-
-            Array.from(onTokenChanges).forEach(onTokenChange => onTokenChange(currentTokens));
-
-            completeLoginOrRefreshProcess();
         }
 
         function renewTokens(returnToUrl?: string): Promise<void> {
@@ -2088,16 +2091,6 @@ export async function createOidc_nonMemoized<User>(params: {
                         urlToSendHeadRequestTo: validRedirectUri
                     });
                     currentTokens.getServerDateNow = getAppServerDateNow ?? (() => Date.now());
-
-                    if (shouldEnableDPoP) {
-                        assert(exports_DPoP !== undefined, "32932");
-
-                        exports_DPoP.registerAccessTokenForDPoP({
-                            configId,
-                            accessToken: currentTokens.accessToken,
-                            getServerDateNow: currentTokens.getServerDateNow
-                        });
-                    }
 
                     oidc_loggedIn.renewTokens();
                     return;

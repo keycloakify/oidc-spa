@@ -86,8 +86,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                         audience: config.auth0ApiIdentifier
                     },
                     idleSessionLifetimeInSeconds: Number(config.auth0SsoSessionIdleSeconds),
-                    // DPoP is only available for paying Auth0 customer.
-                    disableDPoP: true,
                     debugLogs: true
                 };
             case "EntraID":
