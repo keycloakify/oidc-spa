@@ -32,6 +32,8 @@ export type Oidc_angular<User> =
 
           logout?: never;
           renewTokens?: never;
+          getTokens?: never;
+          getAccessToken?: never;
           startAuthorization?: never;
           authorizationResult?: never;
           isNewBrowserSession?: never;
@@ -43,6 +45,8 @@ export type Oidc_angular<User> =
     | (Oidc_angular.NotLoggedIn & {
           logout?: never;
           renewTokens?: never;
+          getTokens?: never;
+          getAccessToken?: never;
           startAuthorization?: never;
           authorizationResult?: never;
           isNewBrowserSession?: never;
@@ -88,6 +92,8 @@ export namespace Oidc_angular {
         validRedirectUri: string;
         logout: Oidc.LoggedIn["logout"];
         renewTokens: Oidc.LoggedIn["renewTokens"];
+        getTokens: Oidc.LoggedIn["getTokens"];
+        getAccessToken: Oidc.LoggedIn["getAccessToken"];
         startAuthorization: Oidc.LoggedIn["startAuthorization"];
         authorizationResult: Oidc.LoggedIn["authorizationResult"];
         isNewBrowserSession: boolean;

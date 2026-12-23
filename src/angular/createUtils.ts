@@ -121,6 +121,43 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             return unsubscribe;
         }
 
+        function createOidcProxy(oidc: Oidc.LoggedIn<User>): Oidc.LoggedIn<User> {
+            const oidc_proxy = id<Oidc.LoggedIn<User>>({
+                ...oidc,
+                startAuthorization: params =>
+                    oidc.startAuthorization({
+                        ...params,
+                        returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
+                    }),
+                getTokens: params =>
+                    oidc.getTokens({
+                        ...params,
+                        returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
+                    }),
+                getAccessToken: async (params): Promise<string> => {
+                    const { accessToken } = await oidc_proxy.getTokens(params);
+                    return accessToken;
+                },
+                subscribeToTokensChange: next => ({
+                    unsubscribeFromTokensChange: registerCleanup(
+                        oidc.subscribeToTokensChange(next).unsubscribeFromTokensChange
+                    )
+                }),
+                subscribeToUserChange: next => ({
+                    unsubscribeFromUserChange: registerCleanup(
+                        oidc.subscribeToUserChange(next).unsubscribeFromUserChange
+                    )
+                }),
+                subscribeToAutoLogoutState: next => ({
+                    unsubscribeFromAutoLogoutState: registerCleanup(
+                        oidc.subscribeToAutoLogoutState(next).unsubscribeFromAutoLogoutState
+                    )
+                })
+            });
+
+            return oidc_proxy;
+        }
+
         const { initialize } = (() => {
             let hasStarted = false;
 
@@ -199,7 +236,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                                 dClientCtx.resolve({
                                     doWeHaveOidcInstance: true,
                                     isUserLoggedIn: true,
-                                    oidc,
+                                    oidc: createOidcProxy(oidc),
                                     dUser: new Deferred()
                                 });
                             }
@@ -268,7 +305,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                                 dClientCtx.resolve({
                                     doWeHaveOidcInstance: true,
                                     isUserLoggedIn: true,
-                                    oidc,
+                                    oidc: createOidcProxy(oidc),
                                     dUser: new Deferred()
                                 });
                             }
@@ -292,16 +329,14 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
 
                         let userSignal: WritableSignal<User> | undefined = undefined;
 
-                        const unsubscribeFromUserChange = registerCleanup(
-                            oidc.subscribeToUserChange(({ user }) => {
-                                if (destroyed) return;
-                                if (userSignal === undefined) {
-                                    userSignal = signal(user);
-                                } else {
-                                    userSignal.set(user);
-                                }
-                            }).unsubscribeFromUserChange
-                        );
+                        const { unsubscribeFromUserChange } = oidc.subscribeToUserChange(({ user }) => {
+                            if (destroyed) return;
+                            if (userSignal === undefined) {
+                                userSignal = signal(user);
+                            } else {
+                                userSignal.set(user);
+                            }
+                        });
 
                         let user: User;
 
@@ -374,10 +409,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             }
 
             const { oidc, dUser } = ctx;
-            registerCleanup(
-                oidc.subscribeToAutoLogoutState(state => autoLogoutState.set(state))
-                    .unsubscribeFromAutoLogoutState
-            );
+            oidc.subscribeToAutoLogoutState(state => autoLogoutState.set(state));
 
             const ctx_user = await dUser.pr;
 
@@ -396,11 +428,9 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                 validRedirectUri: oidc.validRedirectUri,
                 logout: oidc.logout,
                 renewTokens: oidc.renewTokens,
-                startAuthorization: params =>
-                    oidc.startAuthorization({
-                        ...params,
-                        returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
-                    }),
+                getTokens: oidc.getTokens,
+                getAccessToken: oidc.getAccessToken,
+                startAuthorization: oidc.startAuthorization,
                 authorizationResult: oidc.authorizationResult,
                 isNewBrowserSession: oidc.isNewBrowserSession,
                 autoLogoutState: autoLogoutState.asReadonly(),
@@ -499,46 +529,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                         });
                     }
 
-                    if (!ctx.isUserLoggedIn) {
-                        return ctx.oidc;
-                    }
-
-                    const { oidc } = ctx;
-
-                    const oidc_proxy = id<Oidc.LoggedIn<User>>({
-                        ...oidc,
-                        startAuthorization: params =>
-                            oidc.startAuthorization({
-                                ...params,
-                                returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
-                            }),
-                        getTokens: params =>
-                            oidc.getTokens({
-                                ...params,
-                                returnToUrl: params?.returnToUrl ?? pendingNavigation?.returnToUrl
-                            }),
-                        getAccessToken: async (params): Promise<string> => {
-                            const { accessToken } = await oidc_proxy.getTokens(params);
-                            return accessToken;
-                        },
-                        subscribeToTokensChange: next => ({
-                            unsubscribeFromTokensChange: registerCleanup(
-                                oidc.subscribeToTokensChange(next).unsubscribeFromTokensChange
-                            )
-                        }),
-                        subscribeToUserChange: next => ({
-                            unsubscribeFromUserChange: registerCleanup(
-                                oidc.subscribeToUserChange(next).unsubscribeFromUserChange
-                            )
-                        }),
-                        subscribeToAutoLogoutState: next => ({
-                            unsubscribeFromAutoLogoutState: registerCleanup(
-                                oidc.subscribeToAutoLogoutState(next).unsubscribeFromAutoLogoutState
-                            )
-                        })
-                    });
-
-                    return oidc_proxy;
+                    return ctx.oidc;
                 })();
 
                 return oidc_cached;
@@ -600,9 +591,6 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             getSnapshot: state.asReadonly(),
             markHydrated: () => hasHydrated.set(true),
             trackPendingNavigation,
-            get pendingReturnToUrl() {
-                return pendingNavigation?.returnToUrl;
-            },
             prClientCtx: dClientCtx.pr,
             get isRunningGetRuntimeConfigs() {
                 return isRunningGetRuntimeConfigs;
@@ -737,9 +725,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                             const { oidc } = ctx;
                             const prAccessToken = (async () => {
                                 try {
-                                    return await oidc.getAccessToken({
-                                        returnToUrl: runtime.pendingReturnToUrl
-                                    });
+                                    return await oidc.getAccessToken();
                                 } catch (error) {
                                     if (!(error instanceof OidcInitializationError)) throw error;
                                     return undefined;

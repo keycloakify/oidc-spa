@@ -340,7 +340,7 @@ for (const failure of ["configs", "core", "callback", "token"] as const) {
             core.createOidc = async configs => {
                 const oidc = await createOidc(configs);
                 assert(oidc.isUserLoggedIn);
-                oidc.getAccessToken = async () => {
+                oidc.getTokens = async () => {
                     throw initializationError;
                 };
                 return oidc;
@@ -542,6 +542,8 @@ test(`mock user factory and runtime token overrides`, async () => {
     assert.deepEqual(oidcB.user!(), { name: "Bob", suffix: "injected" });
     const imperative = await second.getOidc({ assert: "user logged in" });
     const tokens = await imperative.getTokens();
+    assert.deepEqual(await oidcB.getTokens!(), tokens);
+    assert.equal(await oidcB.getAccessToken!(), "custom");
     assert.equal(tokens.accessToken, "custom");
     assert.equal(tokens.idToken, "id");
     assert.equal(tokens.refreshToken, "refresh");
@@ -627,6 +629,10 @@ test("guard waits for user and supplies the target URL to token requests and aut
     const injected = runInInjectionContext(injector, () =>
         utils.injectOidc({ assert: "user logged in" })
     );
+    await injected.getTokens({ returnToUrl: "/explicit" });
+    assert.equal(core.tokenRequests.slice(-1)[0]?.returnToUrl, "/explicit");
+    await injected.getAccessToken({ returnToUrl: "/explicit" });
+    assert.equal(core.tokenRequests.slice(-1)[0]?.returnToUrl, "/explicit");
     void injected.startAuthorization();
     assert.equal(core.authorizationParams?.returnToUrl, expected);
     void imperative.startAuthorization({ returnToUrl: "/explicit" });
@@ -636,6 +642,10 @@ test("guard waits for user and supplies the target URL to token requests and aut
     assert.equal(core.authorizationParams?.returnToUrl, undefined);
     void injected.startAuthorization();
     assert.equal(core.authorizationParams?.returnToUrl, undefined);
+    await injected.getTokens();
+    assert.equal(core.tokenRequests.slice(-1)[0]?.returnToUrl, undefined);
+    await injected.getAccessToken();
+    assert.equal(core.tokenRequests.slice(-1)[0]?.returnToUrl, undefined);
     await imperative.getTokens({ scopes: ["email"] });
     assert.equal(core.tokenRequests.slice(-1)[0]?.returnToUrl, undefined);
 });
@@ -849,17 +859,26 @@ for (const urlUpdateStrategy of ["deferred", "eager"] as const) {
                                 children: [
                                     {
                                         path: "vault",
+                                        canActivate: [
+                                            async () => {
+                                                const oidc = utils.injectOidc({
+                                                    assert: "user logged in"
+                                                });
+                                                await oidc.getAccessToken({
+                                                    scopes: ["resource:vault"]
+                                                });
+                                                return true;
+                                            }
+                                        ],
                                         resolve: {
                                             vault: async () => {
-                                                const injected = utils.injectOidc({
+                                                const oidc = utils.injectOidc({
                                                     assert: "user logged in"
                                                 });
-                                                const oidc = await utils.getOidc({
-                                                    assert: "user logged in"
+                                                await oidc.getTokens({
+                                                    authorizationParams: { audience: "vault" }
                                                 });
-                                                await oidc.getTokens();
-                                                await oidc.getAccessToken();
-                                                return injected.startAuthorization();
+                                                return oidc.startAuthorization();
                                             }
                                         },
                                         children: []
@@ -898,8 +917,8 @@ for (const urlUpdateStrategy of ["deferred", "eager"] as const) {
                     assert.ok(core.authorizationParams);
                     assert.equal(core.authorizationParams.returnToUrl, expected);
                     assert.deepEqual(core.tokenRequests, [
-                        { returnToUrl: expected },
-                        { returnToUrl: expected }
+                        { scopes: ["resource:vault"], returnToUrl: expected },
+                        { authorizationParams: { audience: "vault" }, returnToUrl: expected }
                     ]);
                     const response = firstValueFrom(injector.get(HttpClient).get("/api"));
                     await tick();
@@ -996,8 +1015,10 @@ for (const loggedIn of [false, true]) {
             void oidc.logout!({ returnToUrl: "/" });
             await tick();
             assert.deepEqual(core.logoutParams, { returnToUrl: "/" });
-            assert.equal("getAccessToken" in oidc, false);
+            assert.equal(await oidc.getAccessToken!(), (await oidc.getTokens!()).accessToken);
         } else {
+            assert.equal("getAccessToken" in oidc, false);
+            assert.equal("getTokens" in oidc, false);
             void oidc.login!({});
             await tick();
             assert.deepEqual(core.loginParams, { doesCurrentHrefEnforceLogin: false });
@@ -1055,6 +1076,8 @@ test("tokens remain available while the user is pending; destroying the app deta
     assert.match(await imperative.getAccessToken(), /^access-token-/);
     assert.equal(oidc.user, undefined);
     assert.equal(oidc.isOidcReady, false);
+    assert.equal(oidc.getTokens, undefined);
+    assert.equal(oidc.getAccessToken, undefined);
     imperative.subscribeToTokensChange(() => {});
     imperative.subscribeToUserChange(() => {});
     imperative.subscribeToAutoLogoutState(() => {});

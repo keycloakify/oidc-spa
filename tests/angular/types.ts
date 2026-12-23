@@ -30,7 +30,7 @@ assert<Equals<RuntimeConfigs, RuntimeConfigs_react>>();
 assert<Equals<CreateClientUser<User>, CreateClientUser_react<User>>>();
 assert<
     Equals<
-        Omit<Oidc_angular.LoggedIn<User>, "user" | "autoLogoutState">,
+        Omit<Oidc_angular.LoggedIn<User>, "user" | "autoLogoutState" | "getTokens" | "getAccessToken">,
         Omit<Oidc_react.LoggedIn<User>, "user" | "autoLogoutState">
     >
 >();
@@ -59,22 +59,30 @@ const { injectOidc, getOidc, provideOidc } = base.createUtils();
 export async function checkTypes() {
     const oidc = injectOidc();
     assert<Equals<typeof oidc, Oidc_angular<User>>>();
-    const { isOidcReady, isUserLoggedIn, user, login } = oidc;
+    const { isOidcReady, isUserLoggedIn, user, login, getTokens, getAccessToken } = oidc;
     if (isUserLoggedIn) {
         assert<Equals<typeof user, Signal<User>>>();
+        assert<Equals<typeof getTokens, Oidc.LoggedIn["getTokens"]>>();
+        assert<Equals<typeof getAccessToken, Oidc.LoggedIn["getAccessToken"]>>();
     } else if (isOidcReady) {
         assert<Equals<typeof login, Oidc_angular.NotLoggedIn["login"]>>();
+        assert<Equals<typeof getTokens, undefined>>();
+        assert<Equals<typeof getAccessToken, undefined>>();
     } else {
         assert<Equals<typeof isUserLoggedIn, undefined>>();
         assert<Equals<typeof login, undefined>>();
+        assert<Equals<typeof getTokens, undefined>>();
+        assert<Equals<typeof getAccessToken, undefined>>();
     }
     const loggedIn = injectOidc({ assert: "user logged in" });
     assert<Equals<typeof loggedIn, Oidc_angular.LoggedIn<User>>>();
     assert<Equals<Awaited<ReturnType<typeof loggedIn.refreshUser>>, void>>();
     loggedIn.startAuthorization({ authorizationParams: { resource: ["one", "two"] }, returnToUrl: "/" });
     loggedIn.logout({ returnToUrl: "/" });
-    // @ts-expect-error tokens belong to the imperative core API, as in React
-    loggedIn.getAccessToken();
+    const tokens = await loggedIn.getTokens({ authorizationParams: { audience: "api" } });
+    const accessToken = await loggedIn.getAccessToken({ scopes: ["resource:vault"] });
+    assert<Equals<typeof tokens, OidcTokens>>();
+    assert<Equals<typeof accessToken, string>>();
     // @ts-expect-error signals are read-only
     loggedIn.user.set({ displayName: "Bob" });
     // @ts-expect-error old authorization API was removed
