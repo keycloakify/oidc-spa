@@ -1,6 +1,7 @@
 import { assert } from "../tools/tsafe/assert";
 import { generateES256DPoPProof } from "../tools/generateES256DPoPProof";
 import { prModuleCreateOidc } from "./earlyInit_prModuleCreateOidc";
+import { setGlobalDPoPInterceptorMode } from "./earlyInit_DPoP_mode";
 
 type DPoPState = import("./createOidc").Exports_DPoP.DPoPState;
 
@@ -157,7 +158,7 @@ const exports_createDPoPStore: import("./createOidc").Exports_DPoP["createDPoPSt
         remove: async () => {
             const dpopState = await dpopStore.get();
 
-            assert(dpopState !== undefined, "4806");
+            assert(dpopState !== undefined, "37855665");
 
             await dpopStore.flush();
 
@@ -867,6 +868,7 @@ export function DPoP(params: { mode: "auto" | "enforced" }) {
     const { mode } = params;
 
     const enableDPoP = () => {
+        setGlobalDPoPInterceptorMode({ mode });
         registerInterceptors();
         prModuleCreateOidc.then(({ registerExports_DPoP }) => {
             registerExports_DPoP({

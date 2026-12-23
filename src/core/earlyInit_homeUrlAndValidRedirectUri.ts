@@ -9,15 +9,16 @@ let state:
       }
     | undefined = undefined;
 
-let resolve_prHomeUrlAndValidRedirectUriEstablished: () => void;
-
-export const prHomeUrlAndValidRedirectUriEstablished = new Promise<void>(
-    resolve => (resolve_prHomeUrlAndValidRedirectUriEstablished = resolve)
-);
-
 export function getHomeUrlAndValidRedirectUri() {
-    assert(state !== undefined, "3022432");
-    return state;
+    if (state === undefined) {
+        throw new Error(
+            [
+                "oidc-spa: cannot get homeUrl and ValidRedirectUri, ",
+                "oidcEarlyInit hasn't been called yet"
+            ].join(" ")
+        );
+    }
+    return { ...state };
 }
 
 export function setHomeUrlAndValidRedirectUri(params: { BASE_URL: string; redirectUriPath: string }) {
@@ -70,8 +71,6 @@ export function setHomeUrlAndValidRedirectUri(params: { BASE_URL: string; redire
         homeUrl,
         validRedirectUri
     };
-
-    resolve_prHomeUrlAndValidRedirectUriEstablished();
 }
 
 export function buildValidRedirectUri(params: { homeUrl: string; redirectUriPath: string }): string {

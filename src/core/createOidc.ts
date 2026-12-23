@@ -73,8 +73,8 @@ const globalContext = {
     prOidcByConfigId: new Map<string, Promise<Oidc<any>>>(),
     hasLogoutBeenCalled: id<boolean>(false),
     dExports_earlyInit: new Deferred<Exports_earlyInit>(),
-    dExports_tokenSubstitution: new Deferred<Exports_tokenSubstitution>(),
-    dExports_DPoP: new Deferred<Exports_DPoP>(),
+    exports_tokenSubstitution: id<Exports_tokenSubstitution | undefined>(undefined),
+    exports_DPoP: id<Exports_DPoP | undefined>(undefined),
     mutex: new Mutex(),
     autoLogoutRoutineAlreadyRunningArr: id<
         {
@@ -125,7 +125,7 @@ export namespace Exports_tokenSubstitution {
 }
 
 export function registerExports_tokenSubstitution(exports: Exports_tokenSubstitution): void {
-    globalContext.dExports_tokenSubstitution.resolve(exports);
+    globalContext.exports_tokenSubstitution = exports;
 }
 
 export type Exports_DPoP = {
@@ -160,7 +160,7 @@ export namespace Exports_DPoP {
 }
 
 export function registerExports_DPoP(exports: Exports_DPoP): void {
-    globalContext.dExports_DPoP.resolve(exports);
+    globalContext.exports_DPoP = exports;
 }
 
 declare global {
@@ -492,9 +492,7 @@ export async function createOidc_nonMemoized<User>(params: {
 
     const { getEvtIframeAuthResponse, getRedirectAuthResponse, enableRoutingCookie } = exports_earlyInit;
 
-    const { value: exports_tokenSubstitution } = globalContext.dExports_tokenSubstitution.getState();
-
-    const { value: exports_DPoP } = globalContext.dExports_DPoP.getState();
+    const { exports_tokenSubstitution, exports_DPoP } = globalContext;
 
     if (window.crypto.subtle === undefined) {
         log?.("window.crypto.subtle not present, lazily loading the WebCrypto fallback.");
@@ -1526,7 +1524,7 @@ export async function createOidc_nonMemoized<User>(params: {
 
                         await fallbackToForegroundRedirect();
 
-                        assert(false, "136135");
+                        assert(false, "22367956");
                     }
                     break;
                 case "got auth response from iframe":
@@ -1589,7 +1587,7 @@ export async function createOidc_nonMemoized<User>(params: {
 
                             await fallbackToForegroundRedirect();
 
-                            assert(false, "136135");
+                            assert(false, "47892571");
                         }
 
                         oidcClientTsUser = oidcClientTsUser_scope;

@@ -4,10 +4,7 @@ import { toFullyQualifiedUrl } from "../tools/toFullyQualifiedUrl";
 import { getSearchParam, addOrUpdateSearchParam } from "../tools/urlSearchParams";
 import { getRootRelativeOriginalLocationHref_earlyInit } from "../core/earlyInit_rootRelativeOriginalLocationHref";
 import { INFINITY_TIME } from "../tools/INFINITY_TIME";
-import {
-    prHomeUrlAndValidRedirectUriEstablished,
-    getHomeUrlAndValidRedirectUri
-} from "./earlyInit_homeUrlAndValidRedirectUri";
+import { getHomeUrlAndValidRedirectUri } from "./earlyInit_homeUrlAndValidRedirectUri";
 import { decodeJwt } from "../tools/decodeJwt";
 import type { OidcTokens, ParamsOfCreateMockOidc } from "./types";
 import { createGetUser } from "./createGetUser";
@@ -31,21 +28,20 @@ export async function createMockOidc<User = never>(
         refreshToken_mock
     } = params;
 
-    {
-        const timer = window.setTimeout(() => {
-            console.warn(
-                [
-                    "oidc-spa: Setup error.",
-                    "oidcEarlyInit() wasn't called.",
-                    "This is supposed to be handled by the oidc-spa Vite plugin",
-                    "or manually in other environments."
-                ].join(" ")
-            );
-        }, 3_000);
+    let homeUrl: string;
+    let validRedirectUri: string;
 
-        await prHomeUrlAndValidRedirectUriEstablished;
-
-        window.clearTimeout(timer);
+    try {
+        ({ homeUrl, validRedirectUri } = getHomeUrlAndValidRedirectUri());
+    } catch {
+        throw new Error(
+            [
+                "oidc-spa: Setup error.",
+                "oidcEarlyInit() wasn't called.",
+                "This is supposed to be handled by the oidc-spa Vite plugin",
+                "or manually in other environments."
+            ].join(" ")
+        );
     }
 
     const isUserLoggedIn = (() => {
@@ -77,8 +73,6 @@ export async function createMockOidc<User = never>(
 
         return values[0] === "true";
     })();
-
-    const { homeUrl, validRedirectUri } = getHomeUrlAndValidRedirectUri();
 
     const common: Oidc.Common = {
         clientId: clientId_mock ?? "myclientmock",
