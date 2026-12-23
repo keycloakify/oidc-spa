@@ -21,6 +21,11 @@ export default defineConfig(({ isPreview }) => ({
         tanstackStart({
             rsc: { enabled: true },
             prerender: { enabled: true },
+            // To combine prerendering with SSR (no spa.enabled:true), remove this spa block
+            // and the enableRoutingCookie: false override below. Keep /openid-callback/
+            // separate from the prerendered homepage so the server can read the
+            // routing cookie and render the page the user is returning to.
+            // On Vercel, also remove the _shell.html routes and rewrites in vercel.json.
             spa: {
                 enabled: true,
                 // Render the shell at a different URL so Start also prerenders the home.
