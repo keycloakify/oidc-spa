@@ -14,14 +14,18 @@ import type {
 } from "./types";
 import { assert, is } from "../tools/tsafe/assert";
 import { isAmong } from "../tools/tsafe/isAmong";
-import { createOidc, type Oidc, type OidcTokens } from "../core";
+import {
+    oidcSpa,
+    decodeJwt,
+    getHomeUrlAndValidRedirectUri,
+    type Oidc,
+    type OidcTokens
+} from "../client";
 import { Deferred } from "../tools/Deferred";
-import { decodeJwt } from "../tools/decodeJwt";
 import { type KeycloakUtils, createKeycloakUtils } from "../keycloak-utils/keycloakUtils";
 import { type StatefulEvt, createStatefulEvt } from "../tools/StatefulEvt";
 import { readExpirationTimeInJwt } from "../tools/readExpirationTimeInJwt";
 import { toFullyQualifiedUrl } from "../tools/toFullyQualifiedUrl";
-import { getHomeUrlAndValidRedirectUri } from "../core/earlyInit_homeUrlAndValidRedirectUri";
 
 type ConstructorParams = KeycloakServerConfig & {
     /**
@@ -68,7 +72,7 @@ export class Keycloak {
         constructorParams: ConstructorParams;
         keycloakUtils: KeycloakUtils;
         issuerUri: string;
-        dInitialized: Deferred<void>;
+        dInitialized: Deferred<boolean>;
         initOptions: KeycloakInitOptions | undefined;
         oidc: Oidc | undefined;
         tokens: OidcTokens | undefined;
@@ -109,6 +113,19 @@ export class Keycloak {
      */
     init = this.#init.bind(this);
     async #init(initOptions: KeycloakInitOptions = {}): Promise<boolean> {
+        const { dInitialized } = this.#state;
+
+        if (this.#state.initOptions === undefined) {
+            this.#state.initOptions = initOptions;
+            this.#initialize(initOptions).then(dInitialized.resolve, dInitialized.reject);
+        } else if (JSON.stringify(this.#state.initOptions) !== JSON.stringify(initOptions)) {
+            throw new Error("Can't call init() multiple times with different params");
+        }
+
+        return dInitialized.pr;
+    }
+
+    async #initialize(initOptions: KeycloakInitOptions): Promise<boolean> {
         const {
             onLoad = "check-sso",
             redirectUri,
@@ -118,87 +135,60 @@ export class Keycloak {
             autoLogout_returnToUrl
         } = initOptions;
 
-        if (this.#state.initOptions !== undefined) {
-            if (JSON.stringify(this.#state.initOptions) !== JSON.stringify(initOptions)) {
-                throw new Error("Can't call init() multiple time with different params");
-            }
-            await this.#state.dInitialized.pr;
-            const { oidc } = this.#state;
-            assert(oidc !== undefined);
-            return oidc.isUserLoggedIn;
-        }
-
-        this.#state.initOptions = initOptions;
-
         const { constructorParams, issuerUri } = this.#state;
 
-        const oidc = await createOidc({
-            createUser: () => ({}),
-            sessionRestorationMethod: constructorParams.sessionRestorationMethod,
-            issuerUri,
-            clientId: this.#state.constructorParams.clientId,
-            debugLogs: enableLogging,
-            scopes: scope?.split(" "),
-            autoLogout_returnToUrl
-        });
+        const { getOidc } = oidcSpa
+            .withUser(() => ({}))
+            .withRuntimeConfigs({
+                mode: "real",
+                sessionRestorationMethod: constructorParams.sessionRestorationMethod,
+                issuerUri,
+                clientId: constructorParams.clientId,
+                debugLogs: enableLogging,
+                scopes: scope?.split(" "),
+                autoLogout_returnToUrl
+            })
+            .createUtils();
 
-        onAuthError_call: {
-            if (oidc.isUserLoggedIn) {
-                break onAuthError_call;
+        const oidc = await getOidc();
+
+        if (!oidc.isUserLoggedIn) {
+            const { initializationError } = oidc;
+
+            if (initializationError !== undefined) {
+                const { authResponse } = initializationError;
+
+                if (authResponse === undefined) {
+                    throw initializationError;
+                }
+
+                // Like keycloak-js, restart login when the authentication session expired.
+                if (authResponse.error_description !== "authentication_expired") {
+                    const errorData: KeycloakError = {
+                        error: authResponse.error,
+                        error_description: authResponse.error_description ?? authResponse.error
+                    };
+                    this.onAuthError?.(errorData);
+                    throw errorData;
+                }
             }
 
-            if (oidc.initializationError === undefined) {
-                break onAuthError_call;
+            if (onLoad === "login-required" || initializationError !== undefined) {
+                return oidc.login({
+                    doesCurrentHrefEnforceLogin: onLoad === "login-required",
+                    returnToUrl: redirectUri,
+                    authorizationParams: locale === undefined ? undefined : { ui_locales: locale }
+                });
             }
-
-            this.onAuthError?.({
-                error: oidc.initializationError.name,
-                error_description: oidc.initializationError.message
-            });
-        }
-
-        if (
-            onLoad === "login-required" &&
-            !oidc.isUserLoggedIn &&
-            oidc.initializationError === undefined
-        ) {
-            await oidc.login({
-                doesCurrentHrefEnforceLogin: true,
-                returnToUrl: redirectUri,
-                authorizationParams:
-                    locale === undefined
-                        ? undefined
-                        : {
-                              ui_locales: locale
-                          }
-            });
-        }
-
-        if (oidc.isUserLoggedIn) {
-            const tokens = await oidc.getTokens();
-
-            const onNewToken = (tokens_new: OidcTokens) => {
-                this.#state.tokens = tokens_new;
+        } else {
+            this.#state.tokens = await oidc.getTokens();
+            oidc.subscribeToTokensChange(tokens => {
+                this.#state.tokens = tokens;
                 this.onAuthRefreshSuccess?.();
-            };
-
-            onNewToken(tokens);
-
-            oidc.subscribeToTokensChange(onNewToken);
+            });
         }
 
         this.#state.oidc = oidc;
-        this.#state.dInitialized.resolve();
-
-        this.onReady?.(oidc.isUserLoggedIn);
-
-        onAuthSuccess_call: {
-            if (!oidc.isUserLoggedIn) {
-                break onAuthSuccess_call;
-            }
-
-            this.onAuthSuccess?.();
-        }
 
         onActionUpdate_call: {
             if (!oidc.isUserLoggedIn) {
@@ -229,6 +219,12 @@ export class Keycloak {
 
             this.onActionUpdate(status, action);
         }
+
+        if (oidc.isUserLoggedIn) {
+            this.onAuthSuccess?.();
+        }
+
+        this.onReady?.(oidc.isUserLoggedIn);
 
         schedule_onTokenExpired_call: {
             if (!oidc.isUserLoggedIn) {
@@ -1069,7 +1065,7 @@ export class Keycloak {
 
     /**
      * This property does not exist in the original keycloak-js module.
-     * It let you access the underlying oidc-spa/core instance that power this adapter under the hood.
+     * Gives you access to the underlying oidc-spa client instance.
      * It can be useful for example to create an auto logout warning overlay.
      *
      * See: https://docs.oidc-spa.dev/v/v10/resources/migrating-from-keycloak-js
