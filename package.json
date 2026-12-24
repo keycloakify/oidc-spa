@@ -30,6 +30,7 @@
         "format:check": "yarn _format --list-different",
         "size": "bash ./scripts/compute-payload.sh",
         "start:angular": "bash ./scripts/start-example.sh angular dev",
+        "start:keycloak-js": "bash ./scripts/start-example.sh keycloak-js dev",
         "start:step-up-authentication-mfa": "bash ./scripts/start-example.sh step-up-authentication-mfa dev",
         "start:react-router-framework": "bash ./scripts/start-example.sh react-router-framework dev",
         "start:react-router-data": "bash ./scripts/start-example.sh react-router-data dev",
