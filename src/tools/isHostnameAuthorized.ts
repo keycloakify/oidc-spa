@@ -7,7 +7,7 @@ export function getIsHostnameAuthorized(params: { allowedHostnames: string[]; ho
 
     const { hostname, allowedHostnames } = params;
 
-    if (hostname === location.host) {
+    if (hostname === location.hostname) {
         return true;
     }
 
