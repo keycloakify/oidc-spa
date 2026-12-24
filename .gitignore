@@ -49,3 +49,5 @@ jspm_packages
 /.tmp
 
 /sub-projects/
+
+/.claude/
