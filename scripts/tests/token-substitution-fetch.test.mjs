@@ -39,7 +39,7 @@ const { outputFiles } = await build({
     ]
 });
 
-function load({ actualFetch, trustedExternalResourceServers = [] } = {}) {
+function load({ actualFetch, trustedExternalResourceServers = [], origin = "https://app.test" } = {}) {
     const calls = [];
     let blobReads = 0;
     let duplexReads = 0;
@@ -58,7 +58,7 @@ function load({ actualFetch, trustedExternalResourceServers = [] } = {}) {
         calls.push({ input, init, request });
         return Promise.resolve(new Response(null, { status: 204 }));
     };
-    const location = new URL("https://app.test/");
+    const location = new URL(origin);
     const window = { location, document: {}, fetch: actualFetch ?? record, fetchLater: record };
     const module = { exports: {} };
     runInNewContext(outputFiles[0].text, {
@@ -297,6 +297,53 @@ for (const tokenLocation of ["URL", "header", "body"]) {
         await assert.rejects(f.fetch(url, init), /Blocked authed request/);
         assert.equal(f.calls.length, 0);
         assert.equal(f.blobReads, 0);
+    });
+}
+
+test("trusts the app hostname regardless of port", async () => {
+    const f = load({ origin: "https://app.test:8443" });
+    const headers = { Authorization: `Bearer ${f.placeholders.accessToken}` };
+
+    await f.fetch("https://app.test:8443/api", { headers });
+    await f.fetch("https://app.test:9443/api", { headers });
+    await assert.rejects(f.fetch("https://other.test:8443/api", { headers }), /Blocked authed request/);
+
+    assert.equal(f.calls.length, 2);
+    for (const { request } of f.calls) {
+        assert.equal(request.headers.get("authorization"), `Bearer ${f.tokens.accessToken}`);
+    }
+});
+
+for (const origin of [
+    "http://localhost:3000",
+    "http://app.localhost:3000",
+    "https://a.b.localhost",
+    "http://127.0.0.1:3000",
+    "http://[::]:3000"
+]) {
+    test(`allows a separate development API from ${origin}`, async () => {
+        const f = load({ origin });
+        await f.fetch("https://api.test/todos", {
+            headers: { Authorization: `Bearer ${f.placeholders.accessToken}` }
+        });
+        assert.equal(f.calls[0].request.headers.get("authorization"), `Bearer ${f.tokens.accessToken}`);
+    });
+}
+
+for (const origin of [
+    "https://localhost.example.com",
+    "https://notlocalhost",
+    "https://127.0.0.1.example.com"
+]) {
+    test(`keeps hostname checks enabled on ${origin}`, async () => {
+        const f = load({ origin });
+        await assert.rejects(
+            f.fetch("https://untrusted.test/api", {
+                headers: { Authorization: `Bearer ${f.placeholders.accessToken}` }
+            }),
+            /Blocked authed request/
+        );
+        assert.equal(f.calls.length, 0);
     });
 }
 

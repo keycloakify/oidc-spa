@@ -14,21 +14,18 @@ export function getIsLikelyDevServer(): boolean {
             return true;
         }
 
-        const origin = window.location.origin;
+        const { protocol, hostname } = window.location;
 
-        if (/^https?:\/\/localhost/.test(origin)) {
-            return true;
+        if (protocol !== "http:" && protocol !== "https:") {
+            return false;
         }
 
-        if (/^https?:\/\/\[::\]/.test(origin)) {
-            return true;
-        }
-
-        if (/^https?:\/\/127.0.0.1/.test(origin)) {
-            return true;
-        }
-
-        return false;
+        return (
+            hostname === "localhost" ||
+            hostname.endsWith(".localhost") ||
+            hostname === "[::]" ||
+            hostname === "127.0.0.1"
+        );
     })();
 
     isLikelyDevServer_cache = isLikelyDevServer;
