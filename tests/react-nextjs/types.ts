@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import type { MiddlewareFunction } from "react-router";
 import {
     oidcSpa,
+    type AutoLogoutState,
     type OidcSpaUtils,
     type CreateClientUser,
     type OidcInitializationError,
@@ -37,6 +38,15 @@ export async function checkTypes() {
     assert<Equals<Oidc_react.NotReady, Oidc_react.NotReady<false>>>;
     const state = utils.useOidc();
     assert<Equals<typeof state, Oidc_react<User>>>;
+    // @ts-expect-error the countdown has its own hook
+    state.autoLogoutState;
+    const autoLogoutState = utils.useAutoLogout({
+        warnUserSecondsBeforeAutoLogout: 30,
+        returnToUrl: () => "/inactivity-logout"
+    });
+    assert<Equals<typeof autoLogoutState, AutoLogoutState>>;
+    // @ts-expect-error the logout destination must resolve synchronously
+    utils.useAutoLogout({ returnToUrl: async () => "/inactivity-logout" });
     if (!state.isOidcReady) {
         assert<Equals<typeof state.isUserLoggedIn, undefined>>;
         assert<Equals<typeof state.initializationError, OidcInitializationError | undefined>>;

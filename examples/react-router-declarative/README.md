@@ -52,9 +52,10 @@ Protected page components load data in effects and call tRPC or `fetchWithAuth()
 from event handlers. The admin page displays an explicit message when the current
 user lacks the admin role. Server procedures independently enforce that role.
 
-`autoLogout_returnToUrl` sends expired sessions to `/inactivity-logout`, preserving
-the previous URL in `return_url`. The page's resume link returns to the saved URL,
-whose protected route handles login again.
+`AutoLogoutWarningOverlay` calls `useAutoLogout()` to show a warning 30 seconds before
+logout. At logout, its `returnToUrl` callback saves the current URL in the
+`return_url` query parameter of `/inactivity-logout`. The resume link returns to
+that URL, where the protected route handles sign-in again.
 
 `server/oidc.ts` independently configures access-token validation and exposes
 `getUser_express(req, res)` or `getUser_trpc(req)`. Both the REST handlers in `server/handlers/todos-express.ts` and tRPC procedures in

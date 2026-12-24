@@ -1,7 +1,29 @@
 <script setup lang="ts">
-import { useAutoLogoutState } from "../oidc";
+import { onUnmounted, shallowRef } from "vue";
+import { useRouter } from "vue-router";
+import type { AutoLogoutState } from "oidc-spa/client";
+import { getOidcSync } from "../oidc";
 
-const autoLogoutState = useAutoLogoutState();
+const router = useRouter();
+const oidc = getOidcSync();
+const autoLogoutState = shallowRef<AutoLogoutState>({ shouldDisplayWarning: false });
+
+if (oidc.isUserLoggedIn) {
+    oidc.setAutoLogoutParams({
+        warnUserSecondsBeforeAutoLogout: 30,
+        returnToUrl: () =>
+            router.resolve({
+                path: "/inactivity-logout",
+                query: { return_url: location.href }
+            }).fullPath
+    });
+
+    const { unsubscribeFromAutoLogoutState } = oidc.subscribeToAutoLogoutState(state => {
+        autoLogoutState.value = state;
+    });
+
+    onUnmounted(unsubscribeFromAutoLogoutState);
+}
 </script>
 
 <template>

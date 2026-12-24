@@ -16,7 +16,7 @@ export type User_client = {
     canSeeAdminNavigation: boolean;
 };
 
-export const { useOidc, getOidc, withLoginEnforced } = oidcSpa
+export const { useOidc, useAutoLogout, getOidc, withLoginEnforced } = oidcSpa
     .withUser<User_client>(async ({ isMock, idTokenClaims, accessToken }) => {
         if (isMock) {
             const user_mock: User_client = {
@@ -65,7 +65,6 @@ export const { useOidc, getOidc, withLoginEnforced } = oidcSpa
                     mode: "real",
                     issuerUri: process.env.NEXT_PUBLIC_KEYCLOAK_ISSUER_URI!,
                     clientId: process.env.NEXT_PUBLIC_KEYCLOAK_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -74,7 +73,6 @@ export const { useOidc, getOidc, withLoginEnforced } = oidcSpa
                     mode: "real",
                     issuerUri: process.env.NEXT_PUBLIC_KEYCLOAK2_ISSUER_URI!,
                     clientId: process.env.NEXT_PUBLIC_KEYCLOAK2_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -89,7 +87,6 @@ export const { useOidc, getOidc, withLoginEnforced } = oidcSpa
                     idleSessionLifetimeInSeconds: parseInt(
                         process.env.NEXT_PUBLIC_AUTH0_SSO_SESSION_IDLE_SECONDS!
                     ),
-                    autoLogout_returnToUrl,
                     debugLogs: true
                 };
             case "EntraID":
@@ -98,7 +95,6 @@ export const { useOidc, getOidc, withLoginEnforced } = oidcSpa
                     issuerUri: process.env.NEXT_PUBLIC_ENTRA_ISSUER_URI!,
                     clientId: process.env.NEXT_PUBLIC_ENTRA_CLIENT_ID!,
                     scopes: ["profile", process.env.NEXT_PUBLIC_ENTRA_API_SCOPE!],
-                    autoLogout_returnToUrl,
                     debugLogs: true
                 };
             default:
@@ -106,9 +102,6 @@ export const { useOidc, getOidc, withLoginEnforced } = oidcSpa
         }
     })
     .createUtils();
-
-const autoLogout_returnToUrl = () =>
-    `/inactivity-logout?return_url=${encodeURIComponent(location.href)}`;
 
 // This let you transport the language and theme preference of the app over to the Keycloak
 // login pages.

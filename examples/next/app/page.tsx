@@ -213,9 +213,9 @@ return Response.json(await getTodosStore().readAllTodos());`}</code>
                     <li>
                         <h3>Resume after inactivity logout</h3>
                         <p>
-                            <code>AutoLogoutWarningOverlay</code> displays the countdown before automatic
-                            logout. The <code>autoLogout_returnToUrl</code> setting in{" "}
-                            <code>lib/oidc.tsx</code> sends the user to the public{" "}
+                            <code>AutoLogoutWarningOverlay</code> calls <code>useAutoLogout()</code> to
+                            show a warning 30 seconds before logout. Its <code>returnToUrl</code>{" "}
+                            callback points to the public{" "}
                             <a href={`${sourceUrl}/app/inactivity-logout/page.tsx`}>
                                 inactivity logout page
                             </a>

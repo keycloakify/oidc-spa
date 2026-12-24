@@ -17,18 +17,8 @@ type User = { displayName: string };
 
 assert<Equals<keyof Oidc_vue<User>, Exclude<keyof Oidc_react<User>, "suspensePromise">>>();
 assert<Equals<OidcSpaUtils<User>["getOidc"], GetOidc<User>>>();
-assert<
-    Equals<
-        Omit<Oidc_vue.LoggedIn<User>, "user" | "autoLogoutState">,
-        Omit<Oidc_react.LoggedIn<User>, "user" | "autoLogoutState">
-    >
->();
-assert<
-    Equals<
-        Omit<Oidc_vue.NotLoggedIn, "autoLogoutState">,
-        Omit<Oidc_react.NotLoggedIn, "autoLogoutState">
-    >
->();
+assert<Equals<Omit<Oidc_vue.LoggedIn<User>, "user">, Omit<Oidc_react.LoggedIn<User>, "user">>>();
+assert<Equals<Oidc_vue.NotLoggedIn, Oidc_react.NotLoggedIn>>();
 
 // Never invoked: check the builder, public utilities and discriminated unions.
 export async function checkTypes(router: Router) {
@@ -49,7 +39,7 @@ export async function checkTypes(router: Router) {
     builder.createUtils();
     const utils = builder.withRuntimeConfigs({ mode: "mock" }).createUtils();
     assert<Equals<typeof utils, OidcSpaUtils<User>>>;
-    assert<Equals<keyof typeof utils, "useOidc" | "getOidc" | "enforceLogin">>;
+    assert<Equals<keyof typeof utils, "useOidc" | "useAutoLogout" | "getOidc" | "enforceLogin">>;
     const inferred = oidcSpa
         .withUser(async () => ({ displayName: "Alice" }))
         .withRuntimeConfigs(async (): Promise<RuntimeConfigs> => ({ mode: "mock" }))
@@ -65,12 +55,13 @@ export async function checkTypes(router: Router) {
 
     const stateRef = utils.useOidc();
     assert<Equals<typeof stateRef.value, Oidc_vue<User>>>;
-    const { autoLogoutState, initializationError, isOidcReady: ready } = stateRef;
-    assert<Equals<typeof autoLogoutState, ComputedRef<AutoLogoutState>>>;
+    const { initializationError, isOidcReady: ready } = stateRef;
     assert<Equals<typeof initializationError, ComputedRef<OidcInitializationError | undefined>>>;
     assert<Equals<typeof ready, ComputedRef<boolean>>>;
     assert<Equals<typeof stateRef.user, ComputedRef<User | undefined>>>;
     assert<Equals<typeof stateRef.login, ComputedRef<Oidc_vue.NotLoggedIn["login"] | undefined>>>;
+    const autoLogoutState = utils.useAutoLogout({ returnToUrl: () => "/inactivity-logout" });
+    assert<Equals<typeof autoLogoutState, Readonly<ShallowRef<AutoLogoutState>>>>;
     // @ts-expect-error consumers cannot replace the warning state
     autoLogoutState.value = { shouldDisplayWarning: false };
     const state = stateRef.value;
@@ -95,11 +86,8 @@ export async function checkTypes(router: Router) {
     user.value.displayName;
     const authenticated = utils.useOidc({ assert: "user logged in" });
     assert<Equals<typeof authenticated.user, Readonly<ShallowRef<User>>>>;
-    assert<Equals<typeof authenticated.autoLogoutState, Readonly<ShallowRef<AutoLogoutState>>>>;
     // @ts-expect-error consumers cannot replace the user ref
     authenticated.user.value = { displayName: "Bob" };
-    // @ts-expect-error consumers cannot replace the auto-logout ref
-    authenticated.autoLogoutState.value = { shouldDisplayWarning: false };
     const anonymous = utils.useOidc({ assert: "user not logged in" });
     assert<Equals<typeof anonymous.isUserLoggedIn, false>>;
     anonymous.login();

@@ -10,6 +10,7 @@ import type {
 } from "../../src/react/types";
 import {
     oidcSpa,
+    type AutoLogoutState,
     type CreateClientUser,
     type InjectOidc,
     type GetOidc,
@@ -30,22 +31,11 @@ assert<Equals<RuntimeConfigs, RuntimeConfigs_react>>();
 assert<Equals<CreateClientUser<User>, CreateClientUser_react<User>>>();
 assert<
     Equals<
-        Omit<Oidc_angular.LoggedIn<User>, "user" | "autoLogoutState" | "getTokens" | "getAccessToken">,
-        Omit<Oidc_react.LoggedIn<User>, "user" | "autoLogoutState">
+        Omit<Oidc_angular.LoggedIn<User>, "user" | "getTokens" | "getAccessToken">,
+        Omit<Oidc_react.LoggedIn<User>, "user">
     >
 >();
-assert<
-    Equals<
-        ReturnType<Oidc_angular.LoggedIn<User>["autoLogoutState"]>,
-        Oidc_react.LoggedIn<User>["autoLogoutState"]
-    >
->();
-assert<
-    Equals<
-        Omit<Oidc_angular.NotLoggedIn, "autoLogoutState">,
-        Omit<Oidc_react.NotLoggedIn, "autoLogoutState">
-    >
->();
+assert<Equals<Oidc_angular.NotLoggedIn, Oidc_react.NotLoggedIn>>();
 const createUser: CreateClientUser<User> = ({ isMock, idTokenClaims, user_current }) => {
     assert<Equals<typeof isMock, boolean>>();
     assert<Equals<typeof idTokenClaims, IdTokenClaims>>();
@@ -53,10 +43,12 @@ const createUser: CreateClientUser<User> = ({ isMock, idTokenClaims, user_curren
     return { displayName: "Alice" };
 };
 const base = oidcSpa.withUser(createUser);
-const { injectOidc, getOidc, provideOidc } = base.createUtils();
+const { injectOidc, injectAutoLogout, getOidc, provideOidc } = base.createUtils();
 
 // Never invoked: verify consumer narrowing and the public API at compile time.
 export async function checkTypes() {
+    const autoLogoutState = injectAutoLogout({ returnToUrl: () => "/inactivity-logout" });
+    assert<Equals<typeof autoLogoutState, Signal<AutoLogoutState>>>();
     const oidc = injectOidc();
     assert<Equals<typeof oidc, Oidc_angular<User>>>();
     const { isOidcReady, isUserLoggedIn, user, login, getTokens, getAccessToken } = oidc;

@@ -50,9 +50,9 @@ const sourceUrl = "https://github.com/keycloakify/oidc-spa/blob/main/examples/vu
                         <a :href="`${sourceUrl}/src/oidc.ts`"><code>src/oidc.ts</code></a>
                         uses <code>withUser()</code> to map token claims to a display name, email,
                         avatar, and admin navigation flag. <code>createUtils()</code> returns
-                        <code>useOidc()</code>, <code>getOidc()</code>, the initialization gate, and
-                        login enforcement utilities. The user and inactivity state are readonly refs; Vue
-                        templates automatically unwrap top-level refs.
+                        <code>useOidc()</code>, <code>useAutoLogout()</code>, <code>getOidc()</code>,
+                        and <code>enforceLogin()</code>. Vue templates automatically unwrap top-level
+                        refs such as the user and the inactivity warning state.
                     </p>
                     <pre><code>const { user } = useOidc({ assert: "user logged in" });</code></pre>
                 </li>
@@ -120,7 +120,8 @@ const sourceUrl = "https://github.com/keycloakify/oidc-spa/blob/main/examples/vu
                 <li>
                     <h3>Resume after inactivity logout</h3>
                     <p>
-                        <code>autoLogout_returnToUrl</code> sends expired sessions to the public
+                        The overlay calls <code>useAutoLogout()</code> to configure the
+                        warning. Its <code>returnToUrl</code> callback points to the public
                         <code>/inactivity-logout</code> page with the previous URL in
                         <code>return_url</code>. The resume link returns to that page, where the login
                         guard handles sign-in. Resume URLs must point to the same origin.

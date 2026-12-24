@@ -13,7 +13,7 @@ export type User_client = {
     canSeeAdminNavigation: boolean;
 };
 
-export const { useOidc, getOidc, enforceLogin } = oidcSpa
+export const { useOidc, useAutoLogout, getOidc, enforceLogin } = oidcSpa
     .withUser<User_client>(async ({ isMock, idTokenClaims, accessToken }) => {
         if (isMock) {
             const user_mock: User_client = {
@@ -63,7 +63,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: config.keycloakIssuerUri,
                     clientId: config.keycloakClientId,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -72,7 +71,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: config.keycloak2IssuerUri,
                     clientId: config.keycloak2ClientId,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -81,7 +79,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: config.auth0IssuerUri,
                     clientId: config.auth0ClientId,
-                    autoLogout_returnToUrl,
                     authorizationParams: {
                         audience: config.auth0ApiIdentifier
                     },
@@ -93,7 +90,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: config.entraIssuerUri,
                     clientId: config.entraClientId,
-                    autoLogout_returnToUrl,
                     scopes: ["profile", config.entraApiScope],
                     debugLogs: true
                 };
@@ -102,9 +98,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
         }
     })
     .createUtils();
-
-const autoLogout_returnToUrl = () =>
-    `/inactivity-logout?return_url=${encodeURIComponent(location.href)}`;
 
 // This let you transport the language and theme preference of the app over to the Keycloak
 // login pages.

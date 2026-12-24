@@ -1,10 +1,10 @@
 import { Component } from '@angular/core';
-import { injectOidc } from '../oidc';
+import { injectAutoLogout } from '../oidc';
 
 @Component({
   selector: 'app-auto-logout-warning-overlay',
   template: `
-    @if (oidc.autoLogoutState(); as state) { @if (state.shouldDisplayWarning) {
+    @if (autoLogoutState(); as state) { @if (state.shouldDisplayWarning) {
     <div
       class="session-overlay"
       role="alertdialog"
@@ -20,5 +20,8 @@ import { injectOidc } from '../oidc';
   `,
 })
 export class AutoLogoutWarningOverlay {
-  readonly oidc = injectOidc({ assert: 'user logged in' });
+  readonly autoLogoutState = injectAutoLogout({
+    warnUserSecondsBeforeAutoLogout: 30,
+    returnToUrl: () => `/inactivity-logout?return_url=${encodeURIComponent(location.href)}`,
+  });
 }

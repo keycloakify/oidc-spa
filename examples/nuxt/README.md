@@ -43,7 +43,7 @@ introspection secrets, expected API audiences, and storage credentials use priva
 
 `app/oidc.ts` defines the application user and runtime configuration with the same
 builder as the Vue and React examples. Unasserted calls to `useOidc()` expose reactive
-fields you can destructure, such as `const { autoLogoutState } = useOidc()`. The header
+fields you can destructure, such as `const { isOidcReady } = useOidc()`. The header
 reads the full snapshot to check readiness before mounting its asserted buttons.
 
 Protected pages live under `app/pages/(authenticated)/`, which adds no URL segment.
@@ -51,7 +51,8 @@ They declare `requiresAuth: true`. In `app/plugins/auth.client.ts`, a Vue Router
 calls `enforceLogin(to, router)` and redirects initialization failures to the error page.
 Using a router guard keeps Nuxt's `navigateTo()` working when the user goes Back from
 the login page and the browser restores the app from its back/forward cache.
-`app/app.vue` mounts the inactivity warning for signed-in users on every page.
+`app/app.vue` mounts `AutoLogoutWarningOverlay` on every page. The overlay calls
+`useAutoLogout()` to configure the warning and the redirect after inactivity.
 
 `nuxt.config.ts` registers `oidc-spa/nuxt-module` in `modules` and configures it through
 `oidcSpa`. The module installs the existing Vite plugin, which performs early callback

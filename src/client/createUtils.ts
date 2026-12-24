@@ -148,10 +148,7 @@ export function createUtils<User>(params: {
                                 sessionRestorationMethod: runtimeConfigs.sessionRestorationMethod,
                                 debugLogs: runtimeConfigs.debugLogs,
                                 __oidcProviderMetadata: runtimeConfigs.__oidcProviderMetadata,
-                                autoLogout_returnToUrl: runtimeConfigs.autoLogout_returnToUrl,
                                 disableDPoP: runtimeConfigs.disableDPoP,
-                                warnUserSecondsBeforeAutoLogout:
-                                    runtimeConfigs.warnUserSecondsBeforeAutoLogout,
                                 createUser: params =>
                                     createClientUser({
                                         isMock: false,

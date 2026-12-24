@@ -56,9 +56,6 @@ export type Oidc_react<User_client> =
 export namespace Oidc_react {
     export type NotReady = {
         isOidcReady: false;
-        autoLogoutState: {
-            shouldDisplayWarning: false;
-        };
         initializationError: OidcInitializationError | undefined;
     };
 
@@ -73,9 +70,6 @@ export namespace Oidc_react {
             authorizationParams?: Record<string, string | string[] | undefined>;
             transformAuthorizationUrl?: (params: { authorizationUrl: string }) => string;
         }) => Promise<never>;
-        autoLogoutState: {
-            shouldDisplayWarning: false;
-        };
         initializationError: OidcInitializationError | undefined;
     };
 
@@ -90,7 +84,6 @@ export namespace Oidc_react {
         startAuthorization: Oidc.LoggedIn["startAuthorization"];
         authorizationResult: Oidc.LoggedIn["authorizationResult"];
         isNewBrowserSession: boolean;
-        autoLogoutState: AutoLogoutState;
         user: User_client;
         refreshUser: () => Promise<void>;
     };
@@ -178,7 +171,6 @@ export namespace RuntimeConfigs {
         debugLogs?: boolean;
         client: {
             clientId: string;
-            warnUserSecondsBeforeAutoLogout?: number;
             idleSessionLifetimeInSeconds?: number;
             scopes?: string[];
             transformAuthorizationUrl?: (params: {
@@ -193,7 +185,6 @@ export namespace RuntimeConfigs {
             tokenParams?: Record<string, string | string[] | undefined>;
             sessionRestorationMethod?: "iframe" | "foreground redirect" | "auto";
             __oidcProviderMetadata?: OidcProviderMetadata;
-            autoLogout_returnToUrl?: ParamsOfCreateOidc<unknown>["autoLogout_returnToUrl"];
             disableDPoP?: true;
         };
     } & (HasServer extends true
@@ -240,6 +231,11 @@ export namespace RuntimeConfigs {
 
 export type OidcSpaUtils<User_client, User_server> = {
     useOidc: UseOidc<User_client>;
+    /** Mount once in the component that displays the inactivity warning. */
+    useAutoLogout: (params?: {
+        warnUserSecondsBeforeAutoLogout?: number;
+        returnToUrl?: string | (() => string);
+    }) => AutoLogoutState;
     getOidc: GetOidc<User_client>;
     /**
      * Use `beforeLoad: enforceLogin` with `ssr: false` on a protected route or layout.
@@ -256,6 +252,13 @@ export type OidcSpaUtils<User_client, User_server> = {
           oidcFnMiddleware: OidcFnMiddleware<User_server>;
           oidcRequestMiddleware: OidcRequestMiddleware<User_server>;
       });
+
+assert<
+    Equals<
+        NonNullable<Parameters<OidcSpaUtils<unknown, unknown>["useAutoLogout"]>[0]>,
+        Parameters<Oidc.LoggedIn["setAutoLogoutParams"]>[0]
+    >
+>;
 
 export type TanStackRouterBeforeLoadContextOptionsLike = {
     cause: "preload" | string;

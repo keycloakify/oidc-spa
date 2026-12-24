@@ -151,9 +151,9 @@ import { RouterLink } from '@angular/router';
           <li>
             <h3>Resume after inactivity logout</h3>
             <p>
-              The root app component mounts <code>AutoLogoutWarningOverlay</code> for signed-in
-              users on every page. In <code>app.config.ts</code>,
-              <code>autoLogout_returnToUrl</code> sends the user to the public
+              The root app component mounts <code>AutoLogoutWarningOverlay</code> on every page. The
+              overlay calls <code>injectAutoLogout()</code> to show a warning 30 seconds before
+              logout. Its <code>returnToUrl</code> callback points to the public
               <a [href]="sourceUrl + '/src/app/pages/inactivity-logout.ts'"
                 >inactivity logout page</a
               >, saving the previous URL in <code>return_url</code> with

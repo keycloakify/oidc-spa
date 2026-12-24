@@ -21,7 +21,6 @@ export const tanstackStartRuntimeConfigsEnvPolicy = {
         },
         client: {
             clientId: "public",
-            warnUserSecondsBeforeAutoLogout: "public",
             idleSessionLifetimeInSeconds: "public",
             scopes: "public",
             transformAuthorizationUrl: "public",
@@ -29,7 +28,6 @@ export const tanstackStartRuntimeConfigsEnvPolicy = {
             tokenParams: "public",
             sessionRestorationMethod: "public",
             __oidcProviderMetadata: "public",
-            autoLogout_returnToUrl: "public",
             disableDPoP: "public"
         }
     },

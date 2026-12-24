@@ -66,11 +66,11 @@ The OIDC client must allow <http://app.localhost:3000> as an application origin 
   `src/app/pages/protected/protected.routes.ts` and inherit this guard without changing their URLs.
   The admin route also checks `canSeeAdminNavigation` in `canActivate`; non-admin users see an alert
   and are redirected home before the page loads.
-- The root component in `src/app/app.ts` mounts `AutoLogoutWarningOverlay` whenever the user is
-  signed in, so the warning can appear on both public and protected pages.
-- `autoLogout_returnToUrl` in `src/app/app.config.ts` sends users to `/inactivity-logout` after
-  automatic logout, saving the previous URL in `return_url`. The resume link returns to that URL;
-  the shared guard starts sign-in when needed.
+- The root component in `src/app/app.ts` mounts `AutoLogoutWarningOverlay` on every page.
+  The overlay calls `injectAutoLogout()` to show a warning 30 seconds before logout.
+  At logout, its `returnToUrl` callback saves the current URL in the `return_url` query
+  parameter of `/inactivity-logout`. The resume link returns to that URL, where the
+  shared guard starts sign-in when needed.
 - `src/app/services/todo.service.ts` uses `HttpClient` with
   `context: new HttpContext().set(REQUIRE_ACCESS_TOKEN, true)` on each protected request. The
   interceptor attaches a current access token when one is available. The API still handles

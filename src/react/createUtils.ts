@@ -11,6 +11,7 @@ import type {
     OidcSpaUtils,
     RuntimeConfigs,
     CreateClientUser,
+    AutoLogoutState,
     Oidc_react,
     Oidc,
     TanStackRouterBeforeLoadContextOptionsLike,
@@ -45,7 +46,7 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
         }
     })();
 
-    const { useOidc, getOidc, enforceLogin, withLoginEnforced } = (() => {
+    const { useOidc, useAutoLogout, getOidc, enforceLogin, withLoginEnforced } = (() => {
         const { createClientUser, isClientOnly } = params;
 
         const dClientCtx = new Deferred<
@@ -182,10 +183,7 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                                     sessionRestorationMethod: runtimeConfigs.sessionRestorationMethod,
                                     debugLogs: runtimeConfigs.debugLogs,
                                     __oidcProviderMetadata: runtimeConfigs.__oidcProviderMetadata,
-                                    autoLogout_returnToUrl: runtimeConfigs.autoLogout_returnToUrl,
                                     disableDPoP: runtimeConfigs.disableDPoP,
-                                    warnUserSecondsBeforeAutoLogout:
-                                        runtimeConfigs.warnUserSecondsBeforeAutoLogout,
                                     createUser: params =>
                                         createClientUser({
                                             isMock: false,
@@ -289,30 +287,6 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
         })();
 
         const { useOidc } = (() => {
-            const { evtAutoLogoutState } = (() => {
-                const evtAutoLogoutState = createStatefulEvt<
-                    Oidc_react.LoggedIn<unknown>["autoLogoutState"]
-                >(() => ({
-                    shouldDisplayWarning: false
-                }));
-
-                dClientCtx.pr.then(ctx => {
-                    if (!ctx.doWeHaveOidcInstance) {
-                        return;
-                    }
-
-                    if (!ctx.isUserLoggedIn) {
-                        return;
-                    }
-
-                    ctx.oidc.subscribeToAutoLogoutState(autoLogoutState => {
-                        evtAutoLogoutState.current = autoLogoutState;
-                    });
-                });
-
-                return { evtAutoLogoutState };
-            })();
-
             const useIsomorphicLayoutEffect = isBrowser ? useLayoutEffect : () => {};
 
             const prNoLongerPending = (async () => {
@@ -544,52 +518,6 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                     }, [state.isReady]);
                 }
 
-                const [evtIsAutoLogoutStateUsed] = useState(() =>
-                    createStatefulEvt<boolean>(() => false)
-                );
-                {
-                    const [, reRender] = useReducer(n => n + 1, 0);
-
-                    const autoLogoutState_asReturned = evtAutoLogoutState.current;
-
-                    useEffect(() => {
-                        let isActive = true;
-                        let unsubscribe: (() => void) | undefined = undefined;
-
-                        (async () => {
-                            if (!evtIsAutoLogoutStateUsed.current) {
-                                const dAutoLogoutStateUsed = new Deferred<void>();
-
-                                const { unsubscribe: unsubscribe_scope } =
-                                    evtIsAutoLogoutStateUsed.subscribe(() => {
-                                        unsubscribe_scope();
-                                        dAutoLogoutStateUsed.resolve();
-                                    });
-                                unsubscribe = unsubscribe_scope;
-
-                                await dAutoLogoutStateUsed.pr;
-
-                                if (!isActive) {
-                                    return;
-                                }
-                            }
-
-                            unsubscribe = evtAutoLogoutState.subscribe(() => {
-                                reRender();
-                            }).unsubscribe;
-
-                            if (evtAutoLogoutState.current !== autoLogoutState_asReturned) {
-                                reRender();
-                            }
-                        })();
-
-                        return () => {
-                            isActive = false;
-                            unsubscribe?.();
-                        };
-                    }, []);
-                }
-
                 const [hasHydrated, setHasHydratedToTrue] = useReducer(
                     () => true,
                     assert_params !== undefined || isClientOnly ? undefined : false
@@ -616,9 +544,6 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                     // suspensePromise in TypeScript only in client-only mode.
                     const oidc_react = {
                         isOidcReady: false,
-                        autoLogoutState: {
-                            shouldDisplayWarning: false
-                        },
                         initializationError:
                             !state.isReady && hasHydrated !== false
                                 ? state.oidcInitializationError
@@ -672,7 +597,6 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                         issuerUri: state.oidc.issuerUri,
                         clientId: state.oidc.clientId,
                         validRedirectUri: state.oidc.validRedirectUri,
-                        autoLogoutState: { shouldDisplayWarning: false },
                         login: getLogin(state.oidc)
                     });
                 }
@@ -688,10 +612,6 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
                     startAuthorization: state.oidc.startAuthorization,
                     authorizationResult: state.oidc.authorizationResult,
                     isNewBrowserSession: state.oidc.isNewBrowserSession,
-                    get autoLogoutState() {
-                        evtIsAutoLogoutStateUsed.current = true;
-                        return evtAutoLogoutState.current;
-                    },
                     get user() {
                         evtIsUserUsed.current = true;
                         return state.evtUser.current;
@@ -814,6 +734,53 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
 
             return { getOidc };
         })();
+
+        function useAutoLogout(
+            params: Parameters<Oidc.LoggedIn["setAutoLogoutParams"]>[0] = {}
+        ): AutoLogoutState {
+            const [autoLogoutState, setAutoLogoutState] = useState<AutoLogoutState>({
+                shouldDisplayWarning: false
+            });
+
+            useEffect(() => {
+                let isActive = true;
+
+                getOidc().then(oidc => {
+                    if (!isActive || !oidc.isUserLoggedIn) {
+                        return;
+                    }
+
+                    oidc.setAutoLogoutParams(params);
+                });
+
+                return () => {
+                    isActive = false;
+                };
+            }, [params.warnUserSecondsBeforeAutoLogout, params.returnToUrl]);
+
+            useEffect(() => {
+                let isActive = true;
+                let unsubscribe: (() => void) | undefined = undefined;
+
+                getOidc().then(oidc => {
+                    if (!isActive || !oidc.isUserLoggedIn) {
+                        return;
+                    }
+
+                    const { unsubscribeFromAutoLogoutState } =
+                        oidc.subscribeToAutoLogoutState(setAutoLogoutState);
+
+                    unsubscribe = unsubscribeFromAutoLogoutState;
+                });
+
+                return () => {
+                    isActive = false;
+                    unsubscribe?.();
+                };
+            }, []);
+
+            return autoLogoutState;
+        }
 
         async function enforceLogin(
             beforeLoadContextOptionsOrClientDataFunctionArgs:
@@ -1127,12 +1094,13 @@ export function createUtils<User, IsClientOnly extends boolean>(params: {
             return ComponentWithLoginEnforced;
         }
 
-        return { useOidc, getOidc, enforceLogin, withLoginEnforced };
+        return { useOidc, useAutoLogout, getOidc, enforceLogin, withLoginEnforced };
     })();
 
     return {
         // @ts-expect-error: We know what we are doing
         useOidc,
+        useAutoLogout,
         // @ts-expect-error: We know what we are doing
         getOidc,
         enforceLogin,

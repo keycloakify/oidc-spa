@@ -50,10 +50,9 @@ const sourceUrl = "https://github.com/keycloakify/oidc-spa/blob/main/examples/fr
                         <a :href="`${sourceUrl}/src/oidc.ts`"><code>src/oidc.ts</code></a>
                         uses <code>withUser()</code> to map token claims to a display name, email,
                         avatar, and admin navigation flag. <code>createUtils()</code> only returns
-                        <code>getOidc()</code>. The local wrapper subscribes to user and auto-logout
-                        changes. Components read the stable client with <code>getOidcSync()</code>, the
-                        reactive user with <code>useUser()</code>, and inactivity warnings with
-                        <code>useAutoLogoutState()</code>.
+                        <code>getOidc()</code>. The local wrapper subscribes to user changes.
+                        Components read the stable client with <code>getOidcSync()</code> and the
+                        reactive user with <code>useUser()</code>.
                     </p>
                     <pre><code>const oidc = getOidcSync();
 const user = useUser();</code></pre>
@@ -118,7 +117,8 @@ const user = useUser();</code></pre>
                 <li>
                     <h3>Resume after inactivity logout</h3>
                     <p>
-                        <code>autoLogout_returnToUrl</code> sends expired sessions to the public
+                        The overlay calls <code>oidc.setAutoLogoutParams()</code> to configure the
+                        warning. Its <code>returnToUrl</code> callback points to the public
                         <code>/inactivity-logout</code> page with the previous URL in
                         <code>return_url</code>. The resume link returns to that page, where the login
                         guard handles sign-in. Resume URLs must point to the same origin.

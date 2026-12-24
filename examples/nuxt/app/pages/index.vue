@@ -71,10 +71,10 @@ const sourceUrl = "https://github.com/keycloakify/oidc-spa/tree/main/examples/nu
                 <li>
                     <h3>Resume after inactivity logout</h3>
                     <p>
-                        <code>app/app.vue</code> mounts the inactivity warning for signed-in users on
-                        every page. Automatic logout returns to the public inactivity page, which offers
-                        a same-origin link back to the previous page. The navigation guard handles
-                        sign-in when needed.
+                        The overlay calls <code>useAutoLogout()</code> to show a warning 30 seconds
+                        before logout. Its <code>returnToUrl</code> callback points to the public
+                        inactivity page, which offers a same-origin link back to the previous page.
+                        The navigation guard handles sign-in when needed.
                     </p>
                 </li>
             </ol>

@@ -26,7 +26,6 @@ export namespace RuntimeConfigs {
         issuerUri: string;
         debugLogs?: boolean;
         clientId: string;
-        warnUserSecondsBeforeAutoLogout?: number;
         idleSessionLifetimeInSeconds?: number;
         scopes?: string[];
         transformAuthorizationUrl?: (params: {
@@ -39,7 +38,6 @@ export namespace RuntimeConfigs {
         tokenParams?: Record<string, string | string[] | undefined>;
         sessionRestorationMethod?: "iframe" | "foreground redirect" | "auto";
         __oidcProviderMetadata?: OidcProviderMetadata;
-        autoLogout_returnToUrl?: ParamsOfCreateOidc<unknown>["autoLogout_returnToUrl"];
         disableDPoP?: true;
     };
 

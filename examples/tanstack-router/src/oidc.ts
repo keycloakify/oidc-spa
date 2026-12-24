@@ -12,7 +12,7 @@ export type User_client = {
     canSeeAdminNavigation: boolean;
 };
 
-export const { useOidc, getOidc, enforceLogin } = oidcSpa
+export const { useOidc, useAutoLogout, getOidc, enforceLogin } = oidcSpa
     .withClientOnly()
     .withUser<User_client>(async ({ isMock, idTokenClaims, accessToken }) => {
         if (isMock) {
@@ -62,7 +62,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_KEYCLOAK_ISSUER_URI!,
                     clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -71,7 +70,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_KEYCLOAK2_ISSUER_URI!,
                     clientId: import.meta.env.VITE_KEYCLOAK2_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -80,7 +78,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_AUTH0_ISSUER_URI!,
                     clientId: import.meta.env.VITE_AUTH0_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: {
                         audience: import.meta.env.VITE_AUTH0_API_IDENTIFIER!
                     },
@@ -94,7 +91,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_ENTRA_ISSUER_URI!,
                     clientId: import.meta.env.VITE_ENTRA_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     scopes: ["profile", import.meta.env.VITE_ENTRA_API_SCOPE!],
                     debugLogs: true
                 };
@@ -103,15 +99,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
         }
     })
     .createUtils();
-
-const autoLogout_returnToUrl = async () => {
-    const { router } = await import("./router");
-    const returnToUrl = router.buildLocation({
-        to: "/inactivity-logout",
-        search: { return_url: location.href }
-    }).href;
-    return returnToUrl;
-};
 
 // This let you transport the language and theme preference of the app over to the Keycloak
 // login pages.

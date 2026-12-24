@@ -149,7 +149,8 @@ if (workerData?.failureStage) {
         };
     }
     const utils = oidcSpa.withUser(anonymousFactory).createUtils();
-    app([utils.provideOidc(params)]);
+    const { injector } = app([utils.provideOidc(params)]);
+    runInInjectionContext(injector, () => utils.injectAutoLogout());
     core.ready.resolve();
     await tick();
     process.exit(0);
@@ -204,7 +205,7 @@ test(`injectable user lifecycle with authenticated HttpClient`, { timeout: 3000 
     assert.equal(readOidc().isUserLoggedIn, undefined);
     const config = http.expectOne("/oidc-config.json");
     assert.equal(config.request.headers.has("Authorization"), false);
-    config.flush({ ...params, warnUserSecondsBeforeAutoLogout: 12 });
+    config.flush(params);
     await tick();
     assert.equal(initialization.done, true);
     core.ready.resolve();
@@ -212,7 +213,7 @@ test(`injectable user lifecycle with authenticated HttpClient`, { timeout: 3000 
     assert.equal(readOidc().isOidcReady, false);
     assert.equal(readOidc().isUserLoggedIn, undefined);
     assert.equal(initialization.done, true);
-    assert.equal(core.params?.warnUserSecondsBeforeAutoLogout, 12);
+    assert.equal(core.autoLogoutListeners.size, 0);
     const request = http.expectOne("/api/user");
     assert.equal(core.renewals, 0, "initialization must use the tokens just issued");
     assert.equal(request.request.headers.get("Authorization"), "Bearer access-token-1");
@@ -257,20 +258,63 @@ test(`injectable user lifecycle with authenticated HttpClient`, { timeout: 3000 
     await assert.rejects(failed);
     assert.equal(oidc.user!().displayName, "Bob injected");
     assert.equal(log.mock.calls.length, 1);
+    http.verify();
+    injector.destroy();
+    assert.equal(core.tokenListeners.size, 0);
+    assert.equal(core.autoLogoutListeners.size, 0);
+    assert.equal(core.userSubscriptions, 0);
+});
+
+test("injectAutoLogout subscribes for the lifetime of the calling injector", async () => {
+    const core = resetCore();
+    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
+    const { injector } = app([utils.provideOidc(params)]);
+    const overlay = createEnvironmentInjector([], injector);
+    const options = { warnUserSecondsBeforeAutoLogout: 12, returnToUrl: () => "/expired" };
+    const autoLogoutState = runInInjectionContext(overlay, () => utils.injectAutoLogout(options));
+    assert.deepEqual(autoLogoutState(), { shouldDisplayWarning: false });
+    core.ready.resolve();
+    await tick();
+    assert.equal(core.autoLogoutParams, options);
+    assert.equal(core.autoLogoutListeners.size, 1);
     const warning = {
         shouldDisplayWarning: true as const,
         secondsLeftBeforeAutoLogout: 0,
         resetAutoLogoutCountdown() {}
     };
     core.emitAutoLogout(warning);
-    assert.equal(oidc.autoLogoutState(), warning);
+    assert.equal(autoLogoutState(), warning);
     core.emitAutoLogout({ shouldDisplayWarning: false });
-    assert.deepEqual(oidc.autoLogoutState(), { shouldDisplayWarning: false });
-    http.verify();
-    injector.destroy();
-    assert.equal(core.tokenListeners.size, 0);
+    assert.deepEqual(autoLogoutState(), { shouldDisplayWarning: false });
+    overlay.destroy();
     assert.equal(core.autoLogoutListeners.size, 0);
-    assert.equal(core.userSubscriptions, 0);
+    assert.equal(core.autoLogoutParams, options);
+});
+
+test("destroying the overlay before initialization skips auto-logout setup", async () => {
+    const core = resetCore();
+    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
+    const { injector } = app([utils.provideOidc(params)]);
+    const overlay = createEnvironmentInjector([], injector);
+    runInInjectionContext(overlay, () => utils.injectAutoLogout());
+    overlay.destroy();
+    core.ready.resolve();
+    await tick();
+    assert.equal(core.autoLogoutParams, undefined);
+    assert.equal(core.autoLogoutListeners.size, 0);
+});
+
+test("injectAutoLogout stays inactive when logged out", async () => {
+    const core = resetCore();
+    core.loggedIn = false;
+    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
+    const { injector } = app([utils.provideOidc(params)]);
+    const autoLogoutState = runInInjectionContext(injector, () => utils.injectAutoLogout());
+    core.ready.resolve();
+    await tick();
+    assert.equal(autoLogoutState().shouldDisplayWarning, false);
+    assert.equal(core.autoLogoutParams, undefined);
+    assert.equal(core.autoLogoutListeners.size, 0);
 });
 
 test("optional and required requests go through without a token when the user is logged out", async () => {
@@ -1145,6 +1189,8 @@ test(`SSR leaves auth pending`, async () => {
     ]);
     await initialization.donePromise;
     await tick();
+    const autoLogoutState = runInInjectionContext(injector, () => utils.injectAutoLogout());
+    assert.equal(autoLogoutState().shouldDisplayWarning, false);
     const oidc = runInInjectionContext(injector, () => utils.injectOidc());
     assert.equal(
         runInInjectionContext(injector, () => utils.injectOidc()),

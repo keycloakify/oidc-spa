@@ -55,17 +55,12 @@ export type Oidc_vue<User> =
 export namespace Oidc_vue {
     export type Ref<User> = ComputedRef<Oidc_vue<User>> & {
         readonly [Key in keyof Oidc_vue<unknown>]-?: ComputedRef<
-            Key extends "user"
-                ? User | undefined
-                : Key extends "autoLogoutState"
-                ? AutoLogoutState
-                : Oidc_vue<User>[Key]
+            Key extends "user" ? User | undefined : Oidc_vue<User>[Key]
         >;
     };
 
     export type NotReady = {
         isOidcReady: false;
-        autoLogoutState: Readonly<ShallowRef<{ shouldDisplayWarning: false }>>;
         initializationError: OidcInitializationError | undefined;
     };
 
@@ -80,7 +75,6 @@ export namespace Oidc_vue {
             authorizationParams?: Record<string, string | string[] | undefined>;
             transformAuthorizationUrl?: (params: { authorizationUrl: string }) => string;
         }) => Promise<never>;
-        autoLogoutState: Readonly<ShallowRef<{ shouldDisplayWarning: false }>>;
         initializationError: OidcInitializationError | undefined;
     };
 
@@ -95,7 +89,6 @@ export namespace Oidc_vue {
         startAuthorization: Oidc.LoggedIn["startAuthorization"];
         authorizationResult: Oidc.LoggedIn["authorizationResult"];
         isNewBrowserSession: boolean;
-        autoLogoutState: Readonly<ShallowRef<AutoLogoutState>>;
         user: Readonly<ShallowRef<User>>;
         refreshUser: () => Promise<void>;
     };
@@ -115,7 +108,6 @@ export namespace RuntimeConfigs {
         issuerUri: string;
         debugLogs?: boolean;
         clientId: string;
-        warnUserSecondsBeforeAutoLogout?: number;
         idleSessionLifetimeInSeconds?: number;
         scopes?: string[];
         transformAuthorizationUrl?: (params: {
@@ -128,7 +120,6 @@ export namespace RuntimeConfigs {
         tokenParams?: Record<string, string | string[] | undefined>;
         sessionRestorationMethod?: "iframe" | "foreground redirect" | "auto";
         __oidcProviderMetadata?: OidcProviderMetadata;
-        autoLogout_returnToUrl?: ParamsOfCreateOidc<unknown>["autoLogout_returnToUrl"];
         disableDPoP?: true;
     };
 
@@ -148,10 +139,22 @@ export namespace RuntimeConfigs {
 
 export type OidcSpaUtils<User> = {
     useOidc: UseOidc<User>;
+    /** Mount once in the component that displays the inactivity warning. */
+    useAutoLogout: (params?: {
+        warnUserSecondsBeforeAutoLogout?: number;
+        returnToUrl?: string | (() => string);
+    }) => Readonly<ShallowRef<AutoLogoutState>>;
     getOidc: GetOidc<User>;
     /** Call from a Vue Router navigation guard. In Nuxt, register the guard in a client plugin. */
     enforceLogin: (to: RouteLocationNormalizedGenericLike, router: RouterLike) => Promise<void | never>;
 };
+
+assert<
+    Equals<
+        NonNullable<Parameters<OidcSpaUtils<unknown>["useAutoLogout"]>[0]>,
+        Parameters<Oidc.LoggedIn["setAutoLogoutParams"]>[0]
+    >
+>;
 
 export type RouteLocationNormalizedGenericLike = {
     fullPath: string;

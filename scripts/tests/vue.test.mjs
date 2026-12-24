@@ -234,7 +234,7 @@ test("Vue export exposes router-based utilities without a React runtime dependen
         .withUser(() => ({}))
         .withRuntimeConfigs({ mode: "mock" })
         .createUtils();
-    assert.deepEqual(Object.keys(utils).sort(), ["enforceLogin", "getOidc", "useOidc"]);
+    assert.deepEqual(Object.keys(utils).sort(), ["enforceLogin", "getOidc", "useAutoLogout", "useOidc"]);
     const state = utils.useOidc();
     assert.equal(state.value.isOidcReady, false);
     assert.equal("suspensePromise" in state.value, false);
@@ -574,9 +574,31 @@ test("logged-out guards preserve the base path, query and fragment and stay pend
     assert.equal(calls[2].doesCurrentHrefEnforceLogin, false);
 });
 
+test("useAutoLogout stays inactive when logged out", async () => {
+    const { oidcSpa } = load();
+    const { useAutoLogout } = oidcSpa
+        .withUser(() => ({}))
+        .withRuntimeConfigs({ mode: "mock", isUserInitiallyLoggedIn: false })
+        .createUtils();
+    const app = mount(
+        defineComponent({
+            setup() {
+                const state = useAutoLogout();
+                return () => (state.value.shouldDisplayWarning ? "Warning" : "No warning");
+            }
+        })
+    );
+    await flush();
+    assert.deepEqual(app.errors, []);
+    assert.equal(text(app.root), "No warning");
+    app.unmount();
+});
+
 test("auto-logout refs update consumers; pending navigation token redirects match React", async () => {
     let publishUser;
     let publishAutoLogout;
+    let autoLogoutParams;
+    const options = { warnUserSecondsBeforeAutoLogout: 12, returnToUrl: () => "/expired" };
     let authorization;
     const tokenCalls = [];
     const client = {
@@ -592,9 +614,12 @@ test("auto-logout refs update consumers; pending navigation token redirects matc
             publishUser = callback;
             return { unsubscribeFromUserChange() {} };
         },
+        setAutoLogoutParams: params => {
+            autoLogoutParams = params;
+        },
         subscribeToAutoLogoutState: callback => {
             publishAutoLogout = callback;
-            return { unsubscribeFromAutoLogoutState() {} };
+            return { unsubscribeFromAutoLogoutState: () => (publishAutoLogout = undefined) };
         },
         getTokens: async params => {
             tokenCalls.push(params);
@@ -606,21 +631,26 @@ test("auto-logout refs update consumers; pending navigation token redirects matc
         .withUser(() => ({}))
         .withRuntimeConfigs(realConfigs)
         .createUtils();
-    const app = mount(
-        defineComponent({
-            setup() {
-                const { autoLogoutState } = utils.useOidc();
-                return () => {
-                    return autoLogoutState.value.shouldDisplayWarning
-                        ? String(autoLogoutState.value.secondsLeftBeforeAutoLogout)
-                        : "No warning";
-                };
-            }
-        })
-    );
+    const Overlay = defineComponent({
+        setup() {
+            const autoLogoutState = utils.useAutoLogout(options);
+            assert.ok(isReadonly(autoLogoutState));
+            return () =>
+                autoLogoutState.value.shouldDisplayWarning
+                    ? String(autoLogoutState.value.secondsLeftBeforeAutoLogout)
+                    : "No warning";
+        }
+    });
+    const pending = mount(Overlay);
+    pending.unmount();
+    await flush();
+    assert.equal(autoLogoutParams, undefined);
+    assert.equal(publishAutoLogout, undefined);
+
+    const app = mount(Overlay);
     assert.equal(text(app.root), "No warning");
     await flush();
-    assert.equal(text(app.root), "No warning");
+    assert.equal(autoLogoutParams, options);
     const state = {
         shouldDisplayWarning: true,
         secondsLeftBeforeAutoLogout: 12,
@@ -629,8 +659,9 @@ test("auto-logout refs update consumers; pending navigation token redirects matc
     publishAutoLogout(state);
     await nextTick();
     assert.equal(text(app.root), "12");
-    assert.equal(utils.useOidc().autoLogoutState.value, state);
-    assert.equal(utils.useOidc().value.autoLogoutState.value, state);
+    app.unmount();
+    assert.equal(publishAutoLogout, undefined);
+    assert.equal(autoLogoutParams, options);
     const oidc = await utils.getOidc();
     const originalPushState = history.pushState;
     const originalReplaceState = history.replaceState;
@@ -664,7 +695,6 @@ test("auto-logout refs update consumers; pending navigation token redirects matc
     assert.equal(listeners.size, 0);
     await oidc.getTokens({ doForceRefresh: true });
     assert.equal(tokenCalls.at(-1).returnToUrl, undefined);
-    app.unmount();
 });
 
 test("Vue guards compare normalized URLs while preserving fragments and literal plus signs", async () => {
@@ -917,6 +947,7 @@ test("server imports and reads never initialize browser authentication", async (
                 defineComponent({
                     setup() {
                         const oidc = utils.useOidc();
+                        assert.equal(utils.useAutoLogout().value.shouldDisplayWarning, false);
                         return () => h("span", oidc.value.isOidcReady ? "Ready" : "Loading");
                     }
                 })

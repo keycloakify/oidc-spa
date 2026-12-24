@@ -10,6 +10,7 @@ export declare type Oidc<User = unknown> =
           getAccessToken?: never;
           logout?: never;
           startAuthorization?: never;
+          setAutoLogoutParams?: never;
           subscribeToAutoLogoutState?: never;
           authorizationResult?: never;
           isNewBrowserSession?: never;
@@ -113,6 +114,12 @@ export declare namespace Oidc {
              */
             returnToUrl?: string;
         }) => Promise<never>;
+        setAutoLogoutParams: (params: {
+            /** Defaults to 30 seconds. */
+            warnUserSecondsBeforeAutoLogout?: number;
+            /** Evaluated at automatic logout. Defaults to the app's home URL. */
+            returnToUrl?: string | (() => string);
+        }) => void;
         subscribeToAutoLogoutState: (next: (autoLogoutState: AutoLogoutState) => void) => {
             unsubscribeFromAutoLogoutState: () => void;
         };
@@ -277,17 +284,6 @@ export type ParamsOfCreateOidc<User> = {
     scopes?: string[];
 
     /**
-     * Number of seconds before automatic logout at which `subscribeToAutoLogoutState()`
-     * starts reporting that a warning should be displayed.
-     *
-     * Updates are then emitted every second until automatic logout or until the countdown is
-     * reset.
-     *
-     * Default: 30 seconds.
-     */
-    warnUserSecondsBeforeAutoLogout?: number;
-
-    /**
      * Transforms an authorization endpoint URL before oidc-spa navigates to it.
      *
      * `isNonInteractive` is true when authorization must complete without displaying UI or
@@ -343,24 +339,6 @@ export type ParamsOfCreateOidc<User> = {
      * those authorization-server limitations.
      */
     idleSessionLifetimeInSeconds?: number;
-
-    /**
-     * Where the user should be returned after automatic logout caused by session expiration on
-     * the authorization server.
-     *
-     * By default, the user is returned to the URL they were visiting when automatic logout
-     * occurred.
-     *
-     * @example
-     * autoLogout_returnToUrl: "/session-expired"
-     *
-     * A function can be provided to compute the URL when automatic logout occurs.
-     *
-     * @example
-     * autoLogout_returnToUrl: () =>
-     *     `/your-session-has-expired?return_url=${encodeURIComponent(location.href)}`
-     */
-    autoLogout_returnToUrl?: string | (() => MaybeAsync<string>);
 
     /**
      * NOTE: Can be provided as parameter to the Vite plugin or to oidcEarlyInit()

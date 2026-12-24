@@ -394,6 +394,38 @@ for (const adapter of ["react", "tanstack-start"]) {
             ? utils.enforceLogin(reactRouterArgs("/private"), async () => {})
             : utils.enforceLogin(navigation());
 
+    test(`${adapter}: useAutoLogout updates the destination without resubscribing on each tick`, async () => {
+        const f = fixture();
+        let subscriptions = 0;
+        let notify, params;
+        f.control.sharedOidc = {
+            ...(await createUtils(f, { mode: "mock" }).getOidc()),
+            setAutoLogoutParams: options => (params = options),
+            subscribeToAutoLogoutState: next => {
+                subscriptions++;
+                notify = next;
+                return { unsubscribeFromAutoLogoutState() {} };
+            }
+        };
+        const { useOidc, useAutoLogout } = createUtils(f);
+        f.render(useOidc);
+        f.commit();
+        await tick();
+        assert.equal(subscriptions, 0);
+
+        assert.equal(f.render(useAutoLogout, { returnToUrl: () => "/first" }).shouldDisplayWarning, false);
+        f.commit();
+        await tick();
+        assert.equal(params.returnToUrl(), "/first");
+        notify({ shouldDisplayWarning: true, secondsLeftBeforeAutoLogout: 10 });
+        const state = f.render(useAutoLogout, { returnToUrl: () => "/second" });
+        f.commit();
+        await tick();
+        assert.equal(state.secondsLeftBeforeAutoLogout, 10);
+        assert.equal(params.returnToUrl(), "/second");
+        assert.equal(subscriptions, 1);
+    });
+
     test(`${adapter}: a second instance observes the cached user and subsequent updates`, async () => {
         const f = fixture();
         let revision = 0;

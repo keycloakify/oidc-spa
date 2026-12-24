@@ -61,9 +61,6 @@ export type Oidc_angular<User> =
 export namespace Oidc_angular {
     export type NotReady = {
         isOidcReady: false;
-        autoLogoutState: Signal<{
-            shouldDisplayWarning: false;
-        }>;
         initializationError: OidcInitializationError | undefined;
     };
 
@@ -78,9 +75,6 @@ export namespace Oidc_angular {
             authorizationParams?: Record<string, string | string[] | undefined>;
             transformAuthorizationUrl?: (params: { authorizationUrl: string }) => string;
         }) => Promise<never>;
-        autoLogoutState: Signal<{
-            shouldDisplayWarning: false;
-        }>;
         initializationError: OidcInitializationError | undefined;
     };
 
@@ -97,7 +91,6 @@ export namespace Oidc_angular {
         startAuthorization: Oidc.LoggedIn["startAuthorization"];
         authorizationResult: Oidc.LoggedIn["authorizationResult"];
         isNewBrowserSession: boolean;
-        autoLogoutState: Signal<AutoLogoutState>;
         user: Signal<User>;
         refreshUser: () => Promise<void>;
     };
@@ -117,7 +110,6 @@ export namespace RuntimeConfigs {
         issuerUri: string;
         debugLogs?: boolean;
         clientId: string;
-        warnUserSecondsBeforeAutoLogout?: number;
         idleSessionLifetimeInSeconds?: number;
         scopes?: string[];
         transformAuthorizationUrl?: (params: {
@@ -130,7 +122,6 @@ export namespace RuntimeConfigs {
         tokenParams?: Record<string, string | string[] | undefined>;
         sessionRestorationMethod?: "iframe" | "foreground redirect" | "auto";
         __oidcProviderMetadata?: OidcProviderMetadata;
-        autoLogout_returnToUrl?: ParamsOfCreateOidc<unknown>["autoLogout_returnToUrl"];
         disableDPoP?: true;
     };
 
@@ -154,6 +145,11 @@ export type OidcSpaUtils<User> = {
     ) => EnvironmentProviders;
     /** Read isOidcReady before accessing ready-only properties; this state can be read during SSR. */
     injectOidc: InjectOidc<User>;
+    /** Inject once in the component that displays the inactivity warning. */
+    injectAutoLogout: (params?: {
+        warnUserSecondsBeforeAutoLogout?: number;
+        returnToUrl?: string | (() => string);
+    }) => Signal<AutoLogoutState>;
     getOidc: GetOidc<User>;
     createOidcInterceptor: (params: {
         /**
@@ -175,6 +171,13 @@ export type OidcSpaUtils<User> = {
         state: Parameters<CanActivateFn>[1]
     ) => Promise<true>;
 };
+
+assert<
+    Equals<
+        NonNullable<Parameters<OidcSpaUtils<unknown>["injectAutoLogout"]>[0]>,
+        Parameters<Oidc.LoggedIn["setAutoLogoutParams"]>[0]
+    >
+>;
 
 export type CreateClientUser<User> = (params: {
     isMock: boolean;

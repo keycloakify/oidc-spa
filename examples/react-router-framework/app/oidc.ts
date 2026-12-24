@@ -1,7 +1,6 @@
 import { oidcSpa } from "oidc-spa/react";
 import { z } from "zod";
 import { decodeJwt } from "oidc-spa/decode-jwt";
-import { href } from "react-router";
 import avatarFallbackSvgUrl from "./assets/userPictureFallback.svg";
 
 // App-specific user model exposed by `useOidc()`.
@@ -13,7 +12,7 @@ export type User_client = {
     canSeeAdminNavigation: boolean;
 };
 
-export const { useOidc, getOidc, enforceLogin } = oidcSpa
+export const { useOidc, useAutoLogout, getOidc, enforceLogin } = oidcSpa
     .withUser<User_client>(async ({ isMock, idTokenClaims, accessToken }) => {
         if (isMock) {
             const user_mock: User_client = {
@@ -62,7 +61,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_KEYCLOAK_ISSUER_URI!,
                     clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -71,7 +69,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_KEYCLOAK2_ISSUER_URI!,
                     clientId: import.meta.env.VITE_KEYCLOAK2_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -80,7 +77,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_AUTH0_ISSUER_URI!,
                     clientId: import.meta.env.VITE_AUTH0_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: {
                         audience: import.meta.env.VITE_AUTH0_API_IDENTIFIER!
                     },
@@ -94,7 +90,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_ENTRA_ISSUER_URI!,
                     clientId: import.meta.env.VITE_ENTRA_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     scopes: ["profile", import.meta.env.VITE_ENTRA_API_SCOPE!],
                     debugLogs: true
                 };
@@ -103,9 +98,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
         }
     })
     .createUtils();
-
-const autoLogout_returnToUrl = () =>
-    `${href("/inactivity-logout")}?return_url=${encodeURIComponent(location.href)}`;
 
 // This let you transport the language and theme preference of the app over to the Keycloak
 // login pages.

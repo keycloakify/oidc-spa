@@ -1,4 +1,5 @@
 import type {
+    AutoLogoutState,
     RuntimeConfigs,
     Oidc,
     Oidc_react,
@@ -50,8 +51,7 @@ const configured = builder
         client: {
             clientId: process.env.CLIENT,
             authorizationParams: { audience: process.env.AUTHORIZATION_AUDIENCE },
-            tokenParams: { resource: process.env.TOKEN_RESOURCE },
-            autoLogout_returnToUrl: process.env.LOGOUT_RETURN_TO
+            tokenParams: { resource: process.env.TOKEN_RESOURCE }
         },
         server: {
             accessTokenValidationMethod: "introspection endpoint",
@@ -80,6 +80,15 @@ export async function checkAdapterTypes() {
     const utils = base.withRuntimeConfigs({ mode: "mock" }).createUtils();
     const state = utils.useOidc();
     assert<Equals<typeof state, Oidc_react<ClientUser>>>;
+    // @ts-expect-error the countdown has its own hook
+    state.autoLogoutState;
+    const autoLogoutState = utils.useAutoLogout({
+        warnUserSecondsBeforeAutoLogout: 30,
+        returnToUrl: () => "/inactivity-logout"
+    });
+    assert<Equals<typeof autoLogoutState, AutoLogoutState>>;
+    // @ts-expect-error the logout destination must resolve synchronously
+    utils.useAutoLogout({ returnToUrl: async () => "/inactivity-logout" });
     if (state.isOidcReady && state.isUserLoggedIn) {
         assert<Equals<typeof state.user, ClientUser>>;
     }

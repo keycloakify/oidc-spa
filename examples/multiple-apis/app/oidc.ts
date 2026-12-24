@@ -1,6 +1,5 @@
 import { oidcSpa } from "oidc-spa/react";
 import { z } from "zod";
-import { href } from "react-router";
 import avatarFallbackSvgUrl from "./assets/userPictureFallback.svg";
 
 // App-specific user model exposed by `useOidc()`.
@@ -11,7 +10,7 @@ export type User_client = {
     avatarImgUrl: string;
 };
 
-export const { useOidc, getOidc, enforceLogin } = oidcSpa
+export const { useOidc, useAutoLogout, getOidc, enforceLogin } = oidcSpa
     .withUser<User_client>(async ({ isMock, idTokenClaims }) => {
         if (isMock) {
             const user_mock: User_client = {
@@ -50,7 +49,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_KEYCLOAK_ISSUER_URI!,
                     clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -59,7 +57,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_AUTH0_ISSUER_URI!,
                     clientId: import.meta.env.VITE_AUTH0_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     idleSessionLifetimeInSeconds: parseInt(
                         import.meta.env.VITE_AUTH0_SSO_SESSION_IDLE_SECONDS!
                     ),
@@ -70,7 +67,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_ENTRA_ISSUER_URI!,
                     clientId: import.meta.env.VITE_ENTRA_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     debugLogs: true
                 };
             default:
@@ -78,9 +74,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
         }
     })
     .createUtils();
-
-const autoLogout_returnToUrl = () =>
-    `${href("/inactivity-logout")}?return_url=${encodeURIComponent(location.href)}`;
 
 // This let you transport the language and theme preference of the app over to the Keycloak
 // login pages.

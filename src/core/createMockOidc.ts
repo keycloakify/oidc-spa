@@ -217,6 +217,7 @@ export async function createMockOidc<User = never>(
 
             return new Promise<never>(() => {});
         },
+        setAutoLogoutParams: () => {},
         subscribeToAutoLogoutState: () => ({
             unsubscribeFromAutoLogoutState: () => {}
         }),

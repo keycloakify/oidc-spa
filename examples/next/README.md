@@ -58,8 +58,9 @@ Restart the dev server after changing these settings.
     before showing authentication controls and admin navigation.
 -   `app/(protected)/layout.tsx` uses `withLoginEnforced` for todo, admin, and account
     pages. Home and inactivity logout remain public.
--   `autoLogout_returnToUrl` in `lib/oidc.tsx` saves the previous URL in `return_url` on the
-    inactivity page; its resume link returns to the protected route.
+-   `components/AutoLogoutWarningOverlay.tsx` calls `useAutoLogout()` to show a warning
+    30 seconds before logout. At logout, its `returnToUrl` callback saves the current URL
+    in the inactivity page's `return_url` query parameter. The resume link returns to that URL.
 -   `app/(protected)/todo-list-trpc/page.tsx` defines its tRPC client below the component.
     It obtains an access token with `getOidc()` for the Authorization header.
 -   `lib/server/oidc.ts` contains the token schema, provider configuration, user mapping,

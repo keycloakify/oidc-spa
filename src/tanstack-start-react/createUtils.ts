@@ -6,6 +6,7 @@ import type {
     CreateClientUser,
     CreateServerUser,
     AccessTokenClaims,
+    AutoLogoutState,
     Oidc_react,
     Oidc,
     TanStackRouterBeforeLoadContextOptionsLike
@@ -51,7 +52,7 @@ export function createUtils<User_client, User_server>(params: {
         }
     })();
 
-    const { useOidc, getOidc, enforceLogin } = (() => {
+    const { useOidc, useAutoLogout, getOidc, enforceLogin } = (() => {
         const { createClientUser } = params;
 
         const dClientCtx = new Deferred<
@@ -226,10 +227,7 @@ export function createUtils<User_client, User_server>(params: {
                                         runtimeConfigs.client.sessionRestorationMethod,
                                     debugLogs: runtimeConfigs.debugLogs,
                                     __oidcProviderMetadata: runtimeConfigs.client.__oidcProviderMetadata,
-                                    autoLogout_returnToUrl: runtimeConfigs.client.autoLogout_returnToUrl,
                                     disableDPoP: runtimeConfigs.client.disableDPoP,
-                                    warnUserSecondsBeforeAutoLogout:
-                                        runtimeConfigs.client.warnUserSecondsBeforeAutoLogout,
                                     createUser: params =>
                                         createClientUser({
                                             isMock: false,
@@ -333,30 +331,6 @@ export function createUtils<User_client, User_server>(params: {
         })();
 
         const { useOidc } = (() => {
-            const { evtAutoLogoutState } = (() => {
-                const evtAutoLogoutState = createStatefulEvt<
-                    Oidc_react.LoggedIn<unknown>["autoLogoutState"]
-                >(() => ({
-                    shouldDisplayWarning: false
-                }));
-
-                dClientCtx.pr.then(ctx => {
-                    if (!ctx.doWeHaveOidcInstance) {
-                        return;
-                    }
-
-                    if (!ctx.isUserLoggedIn) {
-                        return;
-                    }
-
-                    ctx.oidc.subscribeToAutoLogoutState(autoLogoutState => {
-                        evtAutoLogoutState.current = autoLogoutState;
-                    });
-                });
-
-                return { evtAutoLogoutState };
-            })();
-
             const useIsomorphicLayoutEffect = isBrowser ? useLayoutEffect : useEffect;
 
             function useOidc(params?: {
@@ -574,52 +548,6 @@ export function createUtils<User_client, User_server>(params: {
                     }, [state.isReady]);
                 }
 
-                const [evtIsAutoLogoutStateUsed] = useState(() =>
-                    createStatefulEvt<boolean>(() => false)
-                );
-                {
-                    const [, reRender] = useReducer(n => n + 1, 0);
-
-                    const autoLogoutState_asReturned = evtAutoLogoutState.current;
-
-                    useEffect(() => {
-                        let isActive = true;
-                        let unsubscribe: (() => void) | undefined = undefined;
-
-                        (async () => {
-                            if (!evtIsAutoLogoutStateUsed.current) {
-                                const dAutoLogoutStateUsed = new Deferred<void>();
-
-                                const { unsubscribe: unsubscribe_scope } =
-                                    evtIsAutoLogoutStateUsed.subscribe(() => {
-                                        unsubscribe_scope();
-                                        dAutoLogoutStateUsed.resolve();
-                                    });
-                                unsubscribe = unsubscribe_scope;
-
-                                await dAutoLogoutStateUsed.pr;
-
-                                if (!isActive) {
-                                    return;
-                                }
-                            }
-
-                            unsubscribe = evtAutoLogoutState.subscribe(() => {
-                                reRender();
-                            }).unsubscribe;
-
-                            if (evtAutoLogoutState.current !== autoLogoutState_asReturned) {
-                                reRender();
-                            }
-                        })();
-
-                        return () => {
-                            isActive = false;
-                            unsubscribe?.();
-                        };
-                    }, []);
-                }
-
                 const [hasHydrated, setHasHydratedToTrue] = useReducer(
                     () => true,
                     assert_params !== undefined ? undefined : false
@@ -644,9 +572,6 @@ export function createUtils<User_client, User_server>(params: {
                 if (hasHydrated === false) {
                     return id<Oidc_react.NotReady>({
                         isOidcReady: false,
-                        autoLogoutState: {
-                            shouldDisplayWarning: false
-                        },
                         initializationError: undefined
                     });
                 }
@@ -654,9 +579,6 @@ export function createUtils<User_client, User_server>(params: {
                 if (!state.isReady) {
                     return id<Oidc_react.NotReady>({
                         isOidcReady: false,
-                        autoLogoutState: {
-                            shouldDisplayWarning: false
-                        },
                         initializationError: state.oidcInitializationError
                     });
                 }
@@ -669,7 +591,6 @@ export function createUtils<User_client, User_server>(params: {
                         issuerUri: state.oidc.issuerUri,
                         clientId: state.oidc.clientId,
                         validRedirectUri: state.oidc.validRedirectUri,
-                        autoLogoutState: { shouldDisplayWarning: false },
                         login: getLogin(state.oidc)
                     });
                 }
@@ -685,10 +606,6 @@ export function createUtils<User_client, User_server>(params: {
                     startAuthorization: state.oidc.startAuthorization,
                     authorizationResult: state.oidc.authorizationResult,
                     isNewBrowserSession: state.oidc.isNewBrowserSession,
-                    get autoLogoutState() {
-                        evtIsAutoLogoutStateUsed.current = true;
-                        return evtAutoLogoutState.current;
-                    },
                     get user() {
                         evtIsUserUsed.current = true;
                         return state.evtUser.current;
@@ -786,6 +703,53 @@ export function createUtils<User_client, User_server>(params: {
             return { getOidc };
         })();
 
+        function useAutoLogout(
+            params: Parameters<Oidc.LoggedIn["setAutoLogoutParams"]>[0] = {}
+        ): AutoLogoutState {
+            const [autoLogoutState, setAutoLogoutState] = useState<AutoLogoutState>({
+                shouldDisplayWarning: false
+            });
+
+            useEffect(() => {
+                let isActive = true;
+
+                getOidc().then(oidc => {
+                    if (!isActive || !oidc.isUserLoggedIn) {
+                        return;
+                    }
+
+                    oidc.setAutoLogoutParams(params);
+                });
+
+                return () => {
+                    isActive = false;
+                };
+            }, [params.warnUserSecondsBeforeAutoLogout, params.returnToUrl]);
+
+            useEffect(() => {
+                let isActive = true;
+                let unsubscribe: (() => void) | undefined = undefined;
+
+                getOidc().then(oidc => {
+                    if (!isActive || !oidc.isUserLoggedIn) {
+                        return;
+                    }
+
+                    const { unsubscribeFromAutoLogoutState } =
+                        oidc.subscribeToAutoLogoutState(setAutoLogoutState);
+
+                    unsubscribe = unsubscribeFromAutoLogoutState;
+                });
+
+                return () => {
+                    isActive = false;
+                    unsubscribe?.();
+                };
+            }, []);
+
+            return autoLogoutState;
+        }
+
         async function enforceLogin(
             beforeLoadContextOptions: TanStackRouterBeforeLoadContextOptionsLike
         ): Promise<void | never> {
@@ -836,7 +800,7 @@ export function createUtils<User_client, User_server>(params: {
             }
         }
 
-        return { useOidc, getOidc, enforceLogin };
+        return { useOidc, useAutoLogout, getOidc, enforceLogin };
     })();
 
     const { oidcFnMiddleware, oidcRequestMiddleware } = (() => {
@@ -1241,6 +1205,7 @@ export function createUtils<User_client, User_server>(params: {
     // @ts-expect-error
     return {
         useOidc,
+        useAutoLogout,
         getOidc,
         enforceLogin,
         oidcFnMiddleware,

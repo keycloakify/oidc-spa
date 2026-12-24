@@ -184,11 +184,11 @@ function Home() {
                             The root layout mounts{" "}
                             <a href={`${sourceUrl}/src/components/AutoLogoutWarningOverlay.tsx`}>
                                 <code>AutoLogoutWarningOverlay</code>
-                            </a>{" "}
-                            to display the countdown before automatic logout. In <code>src/oidc.ts</code>
-                            , <code>client.autoLogout_returnToUrl</code> uses the router to build a URL
-                            for the public <code>/inactivity-logout</code> page, saving the previous URL
-                            in its typed <code>return_url</code> search parameter.
+                            </a>
+                            , which calls <code>useAutoLogout()</code> to show a warning 30 seconds
+                            before logout. At logout, its <code>returnToUrl</code> callback uses the
+                            router to build the <code>/inactivity-logout</code> URL, saving the current
+                            page in the typed <code>return_url</code> search parameter.
                         </p>
                         <p>
                             The{" "}

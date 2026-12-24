@@ -42,6 +42,7 @@ export function createCoreController() {
         logoutParams: undefined as Parameters<Oidc.LoggedIn["logout"]>[0],
         authorizationParams: undefined as Parameters<Oidc.LoggedIn["startAuthorization"]>[0],
         tokenListeners,
+        autoLogoutParams: undefined as Parameters<Oidc.LoggedIn["setAutoLogoutParams"]>[0] | undefined,
         autoLogoutListeners,
         emitAutoLogout(state: AutoLogoutState) {
             autoLogoutListeners.forEach(next => next(state));
@@ -124,6 +125,9 @@ export function createCoreController() {
                             tokenListeners.delete(next);
                         }
                     };
+                },
+                setAutoLogoutParams: params => {
+                    controller.autoLogoutParams = params;
                 },
                 subscribeToAutoLogoutState: next => {
                     autoLogoutListeners.add(next);

@@ -44,15 +44,13 @@ Existing environment variables take precedence over the file.
 `oidcSpa.withUser(...).withRuntimeConfigs(...).createUtils()`. The framework-agnostic
 adapter returns only `getOidc()`. The rest is ordinary Vue and Vue Router code:
 
--   `initializeOidc()` awaits the initial user and subscribes to user changes and
-    auto-logout warnings. `src/main.ts` awaits it before installing
-    the router and mounting the app.
+-   `initializeOidc()` awaits the initial user and subscribes to user changes.
+    `src/main.ts` awaits it before installing the router and mounting the app.
 -   `getOidcSync()` returns the initialized client. The client and its login state
     are fixed for the lifetime of the page, so they do not need Vue refs.
 -   `useUser()` returns a readonly computed ref. Read it when logged in; it asserts
     that a user is available. User changes update components through the subscription
     installed during initialization.
--   `useAutoLogoutState()` returns a readonly ref for inactivity warnings.
 -   `enforceLogin(toHref)` is used by a global navigation guard for routes with
     `meta.requiresAuth`. The router builds a fully qualified destination URL, including
     the application base path. The helper redirects to sign-in and marks whether the
@@ -71,8 +69,10 @@ code, so you can read either integration independently. The REST page types its 
 response as `TodoItem[]`; the tRPC pages use the server router's inferred output types
 directly from the router type used by the page-local client. Each page loads its data on mount and reloads after a mutation.
 
-Automatic logout preserves the current URL for the public inactivity page; its resume
-link accepts only same-origin destinations.
+The overlay calls `oidc.setAutoLogoutParams()` to configure the warning and the
+redirect after inactivity. It copies countdown updates from `oidc.subscribeToAutoLogoutState()`
+into a Vue ref and unsubscribes on unmount. The inactivity page's resume link
+accepts only same-origin destinations.
 
 ## Backend and storage
 

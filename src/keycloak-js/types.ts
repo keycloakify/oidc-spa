@@ -252,24 +252,6 @@ export interface KeycloakInitOptions {
      */
     //logoutMethod?: 'GET' | 'POST';
     logoutMethod?: "GET";
-
-    /**
-     * Extra optional parameter specific to oidc-spa
-     * (not present in the original keycloak-js module)
-     *
-     * Where the user should be returned after automatic logout caused by session expiration
-     * on the Keycloak server. Defaults to the URL being visited when automatic logout occurs.
-     *
-     * A function can be provided to compute the URL when automatic logout occurs.
-     *
-     * @example
-     * autoLogout_returnToUrl: "/your-session-has-expired"
-     *
-     * @example
-     * autoLogout_returnToUrl: () =>
-     *     `/your-session-has-expired?return_url=${encodeURIComponent(location.href)}`
-     */
-    autoLogout_returnToUrl?: string | (() => string);
 }
 
 export interface KeycloakLoginOptions {

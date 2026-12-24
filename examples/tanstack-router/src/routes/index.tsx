@@ -148,7 +148,8 @@ function Home() {
                     <li>
                         <h3>Resume after inactivity logout</h3>
                         <p>
-                            <code>autoLogout_returnToUrl</code> sends expired sessions to the public{" "}
+                            The overlay calls <code>useAutoLogout()</code> to show a warning 30 seconds
+                            before logout. Its <code>returnToUrl</code> callback points to the public{" "}
                             <code>/inactivity-logout</code> page, with the previous URL in{" "}
                             <code>return_url</code>. TanStack Router checks the path and search
                             parameters when building that URL. The resume link returns to the protected

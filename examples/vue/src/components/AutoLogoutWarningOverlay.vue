@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import { useOidc } from "../oidc";
+import { useAutoLogout } from "../oidc";
+import { useRouter } from "vue-router";
 
-const { autoLogoutState } = useOidc();
+const router = useRouter();
+
+const autoLogoutState = useAutoLogout({
+    warnUserSecondsBeforeAutoLogout: 30,
+    returnToUrl: () =>
+        router.resolve({
+            path: "/inactivity-logout",
+            query: { return_url: location.href }
+        }).fullPath
+});
 </script>
 
 <template>

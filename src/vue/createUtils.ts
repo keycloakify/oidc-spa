@@ -2,6 +2,7 @@ import {
     computed,
     getCurrentInstance,
     onMounted,
+    onUnmounted,
     shallowReadonly,
     shallowRef,
     type ShallowRef
@@ -176,10 +177,7 @@ export function createUtils<User>(params: {
                                 sessionRestorationMethod: runtimeConfigs.sessionRestorationMethod,
                                 debugLogs: runtimeConfigs.debugLogs,
                                 __oidcProviderMetadata: runtimeConfigs.__oidcProviderMetadata,
-                                autoLogout_returnToUrl: runtimeConfigs.autoLogout_returnToUrl,
                                 disableDPoP: runtimeConfigs.disableDPoP,
-                                warnUserSecondsBeforeAutoLogout:
-                                    runtimeConfigs.warnUserSecondsBeforeAutoLogout,
                                 createUser: params =>
                                     createClientUser({
                                         isMock: false,
@@ -294,11 +292,6 @@ export function createUtils<User>(params: {
               };
 
         const state = shallowRef<State>({ isReady: false, oidcInitializationError: undefined });
-        const evtAutoLogoutState = shallowRef<AutoLogoutState>({ shouldDisplayWarning: false });
-        const autoLogoutState = shallowReadonly(evtAutoLogoutState);
-        const autoLogoutState_notLoggedIn = shallowReadonly(
-            shallowRef({ shouldDisplayWarning: false as const })
-        );
 
         dClientCtx.pr.then(async ctx => {
             if (!ctx.doWeHaveOidcInstance) {
@@ -313,10 +306,6 @@ export function createUtils<User>(params: {
                 state.value = { isReady: true, isUserLoggedIn: false, oidc: ctx.oidc };
                 return;
             }
-
-            ctx.oidc.subscribeToAutoLogoutState(autoLogoutState_next => {
-                evtAutoLogoutState.value = autoLogoutState_next;
-            });
 
             const ctx_user = await ctx.dUser.pr;
 
@@ -366,7 +355,6 @@ export function createUtils<User>(params: {
                 if (!hasHydrated.value || !state_current.isReady) {
                     return id<Oidc_vue.NotReady>({
                         isOidcReady: false,
-                        autoLogoutState: autoLogoutState_notLoggedIn,
                         initializationError:
                             hasHydrated.value && !state_current.isReady
                                 ? state_current.oidcInitializationError
@@ -382,7 +370,6 @@ export function createUtils<User>(params: {
                         issuerUri: state_current.oidc.issuerUri,
                         clientId: state_current.oidc.clientId,
                         validRedirectUri: state_current.oidc.validRedirectUri,
-                        autoLogoutState: autoLogoutState_notLoggedIn,
                         login: getLogin(state_current.oidc)
                     });
                 }
@@ -398,7 +385,6 @@ export function createUtils<User>(params: {
                     startAuthorization: state_current.oidc.startAuthorization,
                     authorizationResult: state_current.oidc.authorizationResult,
                     isNewBrowserSession: state_current.oidc.isNewBrowserSession,
-                    autoLogoutState,
                     user: state_current.user,
                     refreshUser: state_current.oidc.refreshUser
                 });
@@ -422,7 +408,6 @@ export function createUtils<User>(params: {
                     startAuthorization: field("startAuthorization"),
                     authorizationResult: field("authorizationResult"),
                     isNewBrowserSession: field("isNewBrowserSession"),
-                    autoLogoutState: computed(() => snapshot.value.autoLogoutState.value),
                     user: computed(() => snapshot.value.user?.value),
                     refreshUser: field("refreshUser")
                 });
@@ -589,6 +574,38 @@ export function createUtils<User>(params: {
         return { getOidc };
     })();
 
+    function useAutoLogout(
+        params: Parameters<Oidc.LoggedIn["setAutoLogoutParams"]>[0] = {}
+    ): Readonly<ShallowRef<AutoLogoutState>> {
+        const autoLogoutState = shallowRef<AutoLogoutState>({ shouldDisplayWarning: false });
+
+        let isActive = true;
+        let unsubscribe: (() => void) | undefined = undefined;
+
+        onMounted(async () => {
+            const oidc = await getOidc();
+
+            if (!isActive || !oidc.isUserLoggedIn) {
+                return;
+            }
+
+            oidc.setAutoLogoutParams(params);
+
+            const { unsubscribeFromAutoLogoutState } = oidc.subscribeToAutoLogoutState(state => {
+                autoLogoutState.value = state;
+            });
+
+            unsubscribe = unsubscribeFromAutoLogoutState;
+        });
+
+        onUnmounted(() => {
+            isActive = false;
+            unsubscribe?.();
+        });
+
+        return shallowReadonly(autoLogoutState);
+    }
+
     async function enforceLogin(
         to: RouteLocationNormalizedGenericLike,
         router: RouterLike
@@ -718,5 +735,5 @@ export function createUtils<User>(params: {
         }
     }
 
-    return { useOidc, getOidc, enforceLogin };
+    return { useOidc, useAutoLogout, getOidc, enforceLogin };
 }

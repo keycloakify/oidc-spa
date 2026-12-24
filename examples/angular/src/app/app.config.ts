@@ -50,7 +50,6 @@ export const appConfig: ApplicationConfig = {
             mode: 'real',
             issuerUri: env['KEYCLOAK_ISSUER_URI'],
             clientId: env['KEYCLOAK_CLIENT_ID'],
-            autoLogout_returnToUrl,
             authorizationParams: kcThemeParams,
             debugLogs: true,
           };
@@ -59,7 +58,6 @@ export const appConfig: ApplicationConfig = {
             mode: 'real',
             issuerUri: env['KEYCLOAK2_ISSUER_URI'],
             clientId: env['KEYCLOAK2_CLIENT_ID'],
-            autoLogout_returnToUrl,
             authorizationParams: kcThemeParams,
             debugLogs: true,
           };
@@ -72,7 +70,6 @@ export const appConfig: ApplicationConfig = {
               audience: env['AUTH0_API_IDENTIFIER'],
             },
             idleSessionLifetimeInSeconds: parseInt(env['AUTH0_SSO_SESSION_IDLE_SECONDS']),
-            autoLogout_returnToUrl,
             debugLogs: true,
           };
         case 'EntraID':
@@ -81,7 +78,6 @@ export const appConfig: ApplicationConfig = {
             issuerUri: env['ENTRA_ISSUER_URI'],
             clientId: env['ENTRA_CLIENT_ID'],
             scopes: ['profile', env['ENTRA_API_SCOPE']],
-            autoLogout_returnToUrl,
             debugLogs: true,
           };
         default:
@@ -90,9 +86,6 @@ export const appConfig: ApplicationConfig = {
     }),
   ],
 };
-
-const autoLogout_returnToUrl = () =>
-  `/inactivity-logout?return_url=${encodeURIComponent(location.href)}`;
 
 // This let you transport the language and theme preference of the app over to the Keycloak
 // login pages.

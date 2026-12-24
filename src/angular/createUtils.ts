@@ -26,7 +26,14 @@ import {
     Router
 } from "@angular/router";
 import { defer, finalize, from, switchMap } from "rxjs";
-import type { CreateClientUser, Oidc_angular, Oidc, OidcSpaUtils, RuntimeConfigs } from "./types";
+import type {
+    AutoLogoutState,
+    CreateClientUser,
+    Oidc_angular,
+    Oidc,
+    OidcSpaUtils,
+    RuntimeConfigs
+} from "./types";
 import { OidcInitializationError } from "../core/OidcInitializationError";
 import { Deferred } from "../tools/Deferred";
 import { isBrowser } from "../tools/isBrowser";
@@ -91,8 +98,6 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             () => {}
         );
 
-        type AutoLogoutState = ReturnType<Oidc_angular.LoggedIn<User>["autoLogoutState"]>;
-        const autoLogoutState = signal<AutoLogoutState>({ shouldDisplayWarning: false });
         const cleanups = new Set<() => void>();
         let isRunningGetRuntimeConfigs = false;
         let isEvaluatingInterceptor = false;
@@ -262,10 +267,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                                             runtimeConfigs.sessionRestorationMethod,
                                         debugLogs: runtimeConfigs.debugLogs,
                                         __oidcProviderMetadata: runtimeConfigs.__oidcProviderMetadata,
-                                        autoLogout_returnToUrl: runtimeConfigs.autoLogout_returnToUrl,
                                         disableDPoP: runtimeConfigs.disableDPoP,
-                                        warnUserSecondsBeforeAutoLogout:
-                                            runtimeConfigs.warnUserSecondsBeforeAutoLogout,
                                         createUser: params =>
                                             runInInjectionContext(injector, () =>
                                                 createUser({
@@ -370,13 +372,9 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             return { initialize };
         })();
 
-        const autoLogoutState_notLoggedIn = signal({
-            shouldDisplayWarning: false as const
-        }).asReadonly();
         function notReady(initializationError?: OidcInitializationError): Oidc_angular.NotReady {
             return {
                 isOidcReady: false,
-                autoLogoutState: autoLogoutState_notLoggedIn,
                 initializationError
             };
         }
@@ -401,7 +399,6 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                     issuerUri: oidc.issuerUri,
                     clientId: oidc.clientId,
                     validRedirectUri: oidc.validRedirectUri,
-                    autoLogoutState: autoLogoutState_notLoggedIn,
                     initializationError: oidc.initializationError,
                     login: params => oidc.login({ doesCurrentHrefEnforceLogin: false, ...params })
                 });
@@ -409,8 +406,6 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
             }
 
             const { oidc, dUser } = ctx;
-            oidc.subscribeToAutoLogoutState(state => autoLogoutState.set(state));
-
             const ctx_user = await dUser.pr;
 
             if (destroyed) return;
@@ -433,7 +428,6 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                 startAuthorization: oidc.startAuthorization,
                 authorizationResult: oidc.authorizationResult,
                 isNewBrowserSession: oidc.isNewBrowserSession,
-                autoLogoutState: autoLogoutState.asReadonly(),
                 user: ctx_user.user,
                 refreshUser: oidc.refreshUser
             });
@@ -667,6 +661,35 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
         return snapshot;
     }
 
+    function injectAutoLogout(
+        params: Parameters<Oidc.LoggedIn["setAutoLogoutParams"]>[0] = {}
+    ): Signal<AutoLogoutState> {
+        const autoLogoutState = signal<AutoLogoutState>({ shouldDisplayWarning: false });
+
+        if (!isPlatformBrowser(inject(PLATFORM_ID))) {
+            return autoLogoutState.asReadonly();
+        }
+
+        const runtime = inject(runtimeToken);
+        const destroyRef = inject(DestroyRef);
+
+        runtime.getOidc().then(oidc => {
+            if (destroyRef.destroyed || !oidc.isUserLoggedIn) {
+                return;
+            }
+
+            oidc.setAutoLogoutParams(params);
+
+            const { unsubscribeFromAutoLogoutState } = oidc.subscribeToAutoLogoutState(state => {
+                autoLogoutState.set(state);
+            });
+
+            destroyRef.onDestroy(unsubscribeFromAutoLogoutState);
+        });
+
+        return autoLogoutState.asReadonly();
+    }
+
     async function getOidc(params?: {
         assert?: "user logged in" | "user not logged in";
     }): Promise<Oidc<User>> {
@@ -681,6 +704,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
         provideOidc,
         // @ts-expect-error: Assertion overloads are enforced at runtime.
         injectOidc,
+        injectAutoLogout,
         // @ts-expect-error: Assertion overloads are enforced at runtime.
         getOidc,
         createOidcInterceptor: ({

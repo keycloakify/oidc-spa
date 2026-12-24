@@ -2,8 +2,8 @@ import { oidcSpa } from "oidc-spa/client";
 import { z } from "zod";
 import { decodeJwt } from "oidc-spa/decode-jwt";
 import avatarFallbackSvgUrl from "./assets/userPictureFallback.svg";
-import { computed, shallowRef, shallowReadonly } from "vue";
-import type { Oidc, AutoLogoutState } from "oidc-spa/client";
+import { computed, shallowRef } from "vue";
+import type { Oidc } from "oidc-spa/client";
 import { assert } from "tsafe";
 
 // App-specific user model exposed by `useUser()`.
@@ -62,7 +62,6 @@ export const { getOidc } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_KEYCLOAK_ISSUER_URI!,
                     clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -71,7 +70,6 @@ export const { getOidc } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_KEYCLOAK2_ISSUER_URI!,
                     clientId: import.meta.env.VITE_KEYCLOAK2_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: kcThemeParams,
                     debugLogs: true
                 };
@@ -80,7 +78,6 @@ export const { getOidc } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_AUTH0_ISSUER_URI!,
                     clientId: import.meta.env.VITE_AUTH0_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     authorizationParams: {
                         audience: import.meta.env.VITE_AUTH0_API_IDENTIFIER!
                     },
@@ -94,7 +91,6 @@ export const { getOidc } = oidcSpa
                     mode: "real",
                     issuerUri: import.meta.env.VITE_ENTRA_ISSUER_URI!,
                     clientId: import.meta.env.VITE_ENTRA_CLIENT_ID!,
-                    autoLogout_returnToUrl,
                     scopes: ["profile", import.meta.env.VITE_ENTRA_API_SCOPE!],
                     debugLogs: true
                 };
@@ -103,9 +99,6 @@ export const { getOidc } = oidcSpa
         }
     })
     .createUtils();
-
-const autoLogout_returnToUrl = () =>
-    `/inactivity-logout?return_url=${encodeURIComponent(location.href)}`;
 
 // This let you transport the language and theme preference of the app over to the Keycloak
 // login pages.
@@ -118,7 +111,6 @@ const kcThemeParams = () => ({
 
 let oidc: Oidc<User_client> | undefined = undefined;
 const userRef = shallowRef<User_client>();
-const autoLogoutStateRef = shallowRef<AutoLogoutState>({ shouldDisplayWarning: false });
 
 // Called once before installing the router and mounting Vue.
 export async function initializeOidc(): Promise<void> {
@@ -129,10 +121,6 @@ export async function initializeOidc(): Promise<void> {
 
         oidc.subscribeToUserChange(({ user }) => {
             userRef.value = user;
-        });
-
-        oidc.subscribeToAutoLogoutState(state => {
-            autoLogoutStateRef.value = state;
         });
     }
 }
@@ -154,10 +142,6 @@ export function useUser() {
 
         return user;
     });
-}
-
-export function useAutoLogoutState() {
-    return shallowReadonly(autoLogoutStateRef);
 }
 
 // NOTE: Expect the toHref to be a fully qualified href

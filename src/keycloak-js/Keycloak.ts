@@ -126,14 +126,7 @@ export class Keycloak {
     }
 
     async #initialize(initOptions: KeycloakInitOptions): Promise<boolean> {
-        const {
-            onLoad = "check-sso",
-            redirectUri,
-            enableLogging,
-            scope,
-            locale,
-            autoLogout_returnToUrl
-        } = initOptions;
+        const { onLoad = "check-sso", redirectUri, enableLogging, scope, locale } = initOptions;
 
         const { constructorParams, issuerUri } = this.#state;
 
@@ -145,8 +138,7 @@ export class Keycloak {
                 issuerUri,
                 clientId: constructorParams.clientId,
                 debugLogs: enableLogging,
-                scopes: scope?.split(" "),
-                autoLogout_returnToUrl
+                scopes: scope?.split(" ")
             })
             .createUtils();
 
@@ -1066,7 +1058,8 @@ export class Keycloak {
     /**
      * This property does not exist in the original keycloak-js module.
      * Gives you access to the underlying oidc-spa client instance.
-     * It can be useful for example to create an auto logout warning overlay.
+     * When logged in, use `setAutoLogoutParams()` to configure the warning and redirect,
+     * and `subscribeToAutoLogoutState()` to display the countdown.
      *
      * See: https://docs.oidc-spa.dev/v/v10/resources/migrating-from-keycloak-js
      */

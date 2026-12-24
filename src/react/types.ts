@@ -56,9 +56,6 @@ export type Oidc_react<User, IsClientOnly extends boolean = false> =
 export namespace Oidc_react {
     export type NotReady<IsClientOnly extends boolean = false> = {
         isOidcReady: false;
-        autoLogoutState: {
-            shouldDisplayWarning: false;
-        };
         initializationError: OidcInitializationError | undefined;
     } & (IsClientOnly extends true
         ? {
@@ -77,9 +74,6 @@ export namespace Oidc_react {
             authorizationParams?: Record<string, string | string[] | undefined>;
             transformAuthorizationUrl?: (params: { authorizationUrl: string }) => string;
         }) => Promise<never>;
-        autoLogoutState: {
-            shouldDisplayWarning: false;
-        };
         initializationError: OidcInitializationError | undefined;
     };
 
@@ -94,7 +88,6 @@ export namespace Oidc_react {
         startAuthorization: Oidc.LoggedIn["startAuthorization"];
         authorizationResult: Oidc.LoggedIn["authorizationResult"];
         isNewBrowserSession: boolean;
-        autoLogoutState: AutoLogoutState;
         user: User;
         refreshUser: () => Promise<void>;
     };
@@ -114,7 +107,6 @@ export namespace RuntimeConfigs {
         issuerUri: string;
         debugLogs?: boolean;
         clientId: string;
-        warnUserSecondsBeforeAutoLogout?: number;
         idleSessionLifetimeInSeconds?: number;
         scopes?: string[];
         transformAuthorizationUrl?: (params: {
@@ -127,7 +119,6 @@ export namespace RuntimeConfigs {
         tokenParams?: Record<string, string | string[] | undefined>;
         sessionRestorationMethod?: "iframe" | "foreground redirect" | "auto";
         __oidcProviderMetadata?: OidcProviderMetadata;
-        autoLogout_returnToUrl?: ParamsOfCreateOidc<unknown>["autoLogout_returnToUrl"];
         disableDPoP?: true;
     };
 
@@ -147,6 +138,11 @@ export namespace RuntimeConfigs {
 
 export type OidcSpaUtils<User, IsClientOnly extends boolean = false> = {
     useOidc: UseOidc<User, IsClientOnly>;
+    /** Mount once in the component that displays the inactivity warning. */
+    useAutoLogout: (params?: {
+        warnUserSecondsBeforeAutoLogout?: number;
+        returnToUrl?: string | (() => string);
+    }) => AutoLogoutState;
     getOidc: GetOidc<User>;
     /**
      * Protects routes in React Router 7.15+ (Framework or Data Mode) and TanStack Router/Start.
@@ -174,6 +170,13 @@ export type OidcSpaUtils<User, IsClientOnly extends boolean = false> = {
         pendingComponent?: ComponentType;
     }) => (props: Props) => ReactNode;
 };
+
+assert<
+    Equals<
+        NonNullable<Parameters<OidcSpaUtils<unknown, boolean>["useAutoLogout"]>[0]>,
+        Parameters<Oidc.LoggedIn["setAutoLogoutParams"]>[0]
+    >
+>;
 
 export type TanStackRouterBeforeLoadContextOptionsLike = {
     cause: "preload" | string;

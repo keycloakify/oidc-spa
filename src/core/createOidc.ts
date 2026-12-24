@@ -468,9 +468,7 @@ export async function createOidc_nonMemoized<User>(params: {
         disableDPoP: disableDPoP_params = false,
         transformAuthorizationUrl,
         createUser,
-        idleSessionLifetimeInSeconds,
-        autoLogout_returnToUrl,
-        warnUserSecondsBeforeAutoLogout = 30
+        idleSessionLifetimeInSeconds
     } = params_forwarded;
 
     const {
@@ -1723,11 +1721,14 @@ export async function createOidc_nonMemoized<User>(params: {
 
     let wouldHaveAutoLoggedOutIfBrowserWasOnline = false;
 
-    const callLogoutWithConfiguredAutoLogoutReturnToUrl = async (): Promise<never> =>
+    let autoLogout_returnToUrl: string | (() => string) | undefined;
+    let warnUserSecondsBeforeAutoLogout = 30;
+
+    const logoutAutomatically = (): Promise<never> =>
         oidc_loggedIn.logout({
             returnToUrl:
                 typeof autoLogout_returnToUrl === "function"
-                    ? await autoLogout_returnToUrl()
+                    ? autoLogout_returnToUrl()
                     : autoLogout_returnToUrl
         });
 
@@ -1736,7 +1737,7 @@ export async function createOidc_nonMemoized<User>(params: {
         isUserLoggedIn: true,
         getTokens: async params_getTokens => {
             if (wouldHaveAutoLoggedOutIfBrowserWasOnline) {
-                await callLogoutWithConfiguredAutoLogoutReturnToUrl();
+                await logoutAutomatically();
                 assert(false);
             }
 
@@ -1765,7 +1766,6 @@ export async function createOidc_nonMemoized<User>(params: {
                     issuerUri,
                     clientId,
                     __oidcProviderMetadata: oidcProviderMetadata,
-                    autoLogout_returnToUrl,
                     debugLogs: log !== undefined,
                     disableDPoP: (() => {
                         if (params_getTokens.disableDPoP !== undefined) {
@@ -1988,6 +1988,10 @@ export async function createOidc_nonMemoized<User>(params: {
                 unsubscribe: unsubscribeFromTokensChange,
                 unsubscribeFromTokensChange
             };
+        },
+        setAutoLogoutParams: params => {
+            autoLogout_returnToUrl = params.returnToUrl;
+            warnUserSecondsBeforeAutoLogout = params.warnUserSecondsBeforeAutoLogout ?? 30;
         },
         subscribeToAutoLogoutState: next => {
             const tickCallback = (params: { secondsLeft: number | undefined }) => {
@@ -2457,7 +2461,7 @@ export async function createOidc_nonMemoized<User>(params: {
                         return;
                     }
 
-                    await callLogoutWithConfiguredAutoLogoutReturnToUrl();
+                    await logoutAutomatically();
                 }
 
                 invokeAllCallbacks({ secondsLeft });

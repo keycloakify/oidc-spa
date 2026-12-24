@@ -43,9 +43,10 @@ login or logout controls.
 children with `beforeLoad: enforceLogin`. `src/routes/__root.tsx` mounts the inactivity
 warning overlay alongside the page outlet.
 
-`autoLogout_returnToUrl` uses `router.buildLocation()` to build the inactivity page
-URL and its `return_url` search parameter. Resuming the previous protected page
-runs its login guard again.
+The overlay calls `useAutoLogout()` to show a warning 30 seconds before logout.
+At logout, its `returnToUrl` callback uses `router.buildLocation()` to save the
+current URL in the inactivity page's `return_url` search parameter. Resuming the
+previous protected page runs its login guard again.
 
 `server/oidc.ts` defines the access-token claims schema, provider validation settings,
 and `User_server` mapping. `getUser_express(req, res)` accepts Express request and

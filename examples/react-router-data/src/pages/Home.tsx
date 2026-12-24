@@ -146,7 +146,8 @@ export default function Home() {
                     <li>
                         <h3>Resume after inactivity logout</h3>
                         <p>
-                            <code>autoLogout_returnToUrl</code> sends expired sessions to the public{" "}
+                            The overlay calls <code>useAutoLogout()</code> to show a warning 30 seconds
+                            before logout. Its <code>returnToUrl</code> callback points to the public{" "}
                             <code>/inactivity-logout</code> page, with the previous URL in{" "}
                             <code>return_url</code>. The resume link returns to the protected page, where
                             the shared login guard handles sign-in.

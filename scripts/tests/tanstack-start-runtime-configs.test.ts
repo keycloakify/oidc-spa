@@ -102,8 +102,7 @@ test("TanStack Start runtime config environment manifest", async t => {
                     return { mode: "real", issuerUri: process.env.ISSUER, client: {
                         clientId: process.env.CLIENT,
                         authorizationParams: { audience: process.env.AUTHORIZATION_AUDIENCE },
-                        tokenParams: { resource: process.env.TOKEN_RESOURCE },
-                        autoLogout_returnToUrl: process.env.LOGOUT_RETURN_TO
+                        tokenParams: { resource: process.env.TOKEN_RESOURCE }
                     }, server: {
                         accessTokenValidationMethod: "offline JWT validation",
                         expectedAccessTokenAudience: process.env.ACCESS_TOKEN_AUDIENCE
@@ -117,7 +116,6 @@ test("TanStack Start runtime config environment manifest", async t => {
                 "AUTHORIZATION_AUDIENCE",
                 "CLIENT",
                 "ISSUER",
-                "LOGOUT_RETURN_TO",
                 "MOCK_ID_TOKEN",
                 "MOCK_REFRESH_TOKEN",
                 "TOKEN_RESOURCE",

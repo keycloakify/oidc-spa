@@ -195,11 +195,9 @@ function load() {
 
 test("one client shares raw ticks while each instance applies its own warning threshold", async () => {
     const browser = load();
-    const owner = await browser.create({ warnUserSecondsBeforeAutoLogout: 30 });
-    const follower = await browser.create({
-        scopes: ["resource:vault"],
-        warnUserSecondsBeforeAutoLogout: 60
-    });
+    const owner = await browser.create();
+    const follower = await browser.create({ scopes: ["resource:vault"] });
+    follower.setAutoLogoutParams({ warnUserSecondsBeforeAutoLogout: 60 });
     const ownerStates = [];
     const followerStates = [];
     owner.subscribeToAutoLogoutState(state => ownerStates.push(state));

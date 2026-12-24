@@ -1,6 +1,5 @@
 import { oidcSpa } from "oidc-spa/react";
 import { z } from "zod";
-import { href } from "react-router";
 import avatarFallbackSvgUrl from "./assets/userPictureFallback.svg";
 
 // App-specific user model exposed by `useOidc()`.
@@ -13,7 +12,7 @@ export type User_client = {
     hasSecondFactor: () => Promise<boolean>;
 };
 
-export const { useOidc, getOidc, enforceLogin } = oidcSpa
+export const { useOidc, useAutoLogout, getOidc, enforceLogin } = oidcSpa
     .withUser<User_client>(async ({ idTokenClaims }) => {
         const { name, picture, email, acr } = z
             .object({
@@ -36,8 +35,6 @@ export const { useOidc, getOidc, enforceLogin } = oidcSpa
         mode: "real",
         issuerUri: import.meta.env.VITE_KEYCLOAK_ISSUER_URI!,
         clientId: import.meta.env.VITE_KEYCLOAK_CLIENT_ID!,
-        autoLogout_returnToUrl: () =>
-            `${href("/inactivity-logout")}?return_url=${encodeURIComponent(location.href)}`,
         authorizationParams: ({ isNonInteractive }) =>
             isNonInteractive
                 ? {}
