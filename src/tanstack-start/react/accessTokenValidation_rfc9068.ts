@@ -27,7 +27,7 @@ export function createCreateValidateAndGetAccessTokenClaims_rfc9068<
     const createValidateAndGetAccessTokenClaims: CreateValidateAndGetAccessTokenClaims<
         AccessTokenClaims
     > = ({ paramsOfBootstrap }) => {
-        const prValidateAndDecodeAccessToken = (async () => {
+        const initializeValidateAndDecodeAccessToken = async () => {
             const { oidcSpa: oidcSpa_server } = await import("../../server");
 
             const { bootstrapAuth, validateAndDecodeAccessToken } =
@@ -137,12 +137,40 @@ export function createCreateValidateAndGetAccessTokenClaims_rfc9068<
             }
 
             return validateAndDecodeAccessToken;
-        })();
+        };
+
+        let prValidateAndDecodeAccessToken:
+            | ReturnType<typeof initializeValidateAndDecodeAccessToken>
+            | undefined = undefined;
+
+        const getValidateAndDecodeAccessToken = () => {
+            if (prValidateAndDecodeAccessToken !== undefined) {
+                return prValidateAndDecodeAccessToken;
+            }
+
+            const pr = initializeValidateAndDecodeAccessToken();
+
+            prValidateAndDecodeAccessToken = pr;
+
+            pr.catch(error => {
+                console.warn(
+                    `oidc-spa: Failed to initialize the access token validation, the next request will try again: ${String(
+                        error
+                    )}`
+                );
+                prValidateAndDecodeAccessToken = undefined;
+            });
+
+            return pr;
+        };
+
+        // Fetch the signing keys without waiting for the first request.
+        getValidateAndDecodeAccessToken();
 
         const validateAndGetAccessTokenClaims: ValidateAndGetAccessTokenClaims<
             AccessTokenClaims
         > = async params => {
-            const validateAndDecodeAccessToken = await prValidateAndDecodeAccessToken;
+            const validateAndDecodeAccessToken = await getValidateAndDecodeAccessToken();
 
             const { isSuccess, errorCause, debugErrorMessage, decodedAccessToken, accessToken } =
                 await validateAndDecodeAccessToken(params);
