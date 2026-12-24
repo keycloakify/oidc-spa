@@ -19,6 +19,7 @@
         "test:react-router-example": "node --test scripts/tests/react-router-example.integration.mjs scripts/tests/react-router-spa-examples.integration.mjs",
         "test:react-nextjs": "tsc --project tests/react-nextjs/tsconfig.json && node --test scripts/tests/nextjs-plugin.test.mjs",
         "test:framework-agnostic": "node --test scripts/tests/framework-agnostic.test.mjs && tsc --project tests/framework-agnostic/tsconfig.json",
+        "test:keycloak-js": "node --test scripts/tests/keycloak-js.test.mjs && tsc --project tests/keycloak-js/tsconfig.json",
         "test:vue": "node --test scripts/tests/vue.test.mjs && vue-tsc --project tests/vue/tsconfig.json",
         "test:tanstack-start-runtime-configs": "tsx scripts/tests/tanstack-start-runtime-configs.test.ts && tsc --project tests/tanstack-start-runtime-configs/tsconfig.json",
         "test:tanstack-start-auth": "node --test scripts/tests/tanstack-start-client.test.mjs scripts/tests/tanstack-start-auth.integration.mjs",

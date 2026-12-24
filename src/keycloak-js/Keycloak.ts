@@ -17,6 +17,7 @@ import { isAmong } from "../tools/tsafe/isAmong";
 import {
     oidcSpa,
     decodeJwt,
+    getGlobalDPoPInterceptorMode,
     getHomeUrlAndValidRedirectUri,
     type Oidc,
     type OidcTokens
@@ -126,9 +127,64 @@ export class Keycloak {
     }
 
     async #initialize(initOptions: KeycloakInitOptions): Promise<boolean> {
-        const { onLoad = "check-sso", redirectUri, enableLogging, scope, locale } = initOptions;
+        const {
+            onLoad = "check-sso",
+            redirectUri,
+            enableLogging,
+            scope,
+            locale,
+            dpopConfig
+        } = initOptions;
 
         const { constructorParams, issuerUri } = this.#state;
+
+        check_dpop_config: {
+            const interceptorMode = getGlobalDPoPInterceptorMode();
+
+            if (dpopConfig === undefined) {
+                if (interceptorMode !== "disabled") {
+                    console.info(
+                        [
+                            `oidc-spa: The DPoP interceptor is in "${interceptorMode}" mode, but DPoP is disabled for this Keycloak instance.`,
+                            "If this is intentional, no action is needed. Otherwise, pass",
+                            `dpopConfig: { mode: "${
+                                interceptorMode === "enforced" ? "strict" : "auto"
+                            }" } to keycloak.init().`
+                        ].join(" ")
+                    );
+                }
+                break check_dpop_config;
+            }
+
+            const { mode, alg, strictStorage } = dpopConfig;
+
+            if (mode !== "auto" && mode !== "strict") {
+                throw new Error('oidc-spa: dpopConfig.mode must be "auto" or "strict".');
+            }
+
+            if (alg !== undefined && alg !== "ES256") {
+                throw new Error('oidc-spa: Only dpopConfig.alg = "ES256" is supported.');
+            }
+
+            if (strictStorage) {
+                throw new Error(
+                    "oidc-spa: dpopConfig.strictStorage is unsupported because the Web Crypto fallback stores keys in memory."
+                );
+            }
+
+            const requiredMode = mode === "strict" ? "enforced" : "auto";
+
+            if (interceptorMode !== requiredMode) {
+                throw new Error(
+                    [
+                        `oidc-spa: dpopConfig.mode is "${mode}" but the DPoP interceptor mode is "${interceptorMode}".`,
+                        "Configure the Vite plugin or call oidcEarlyInit before loading the application:",
+                        `oidcSpa({ DPoP: { enabled: true, mode: "${requiredMode}" } })`,
+                        `oidcEarlyInit({ BASE_URL: "/", securityDefenses: { ...DPoP({ mode: "${requiredMode}" }) } })`
+                    ].join("\n")
+                );
+            }
+        }
 
         const { getOidc } = oidcSpa
             .withUser(() => ({}))
@@ -137,6 +193,7 @@ export class Keycloak {
                 sessionRestorationMethod: constructorParams.sessionRestorationMethod,
                 issuerUri,
                 clientId: constructorParams.clientId,
+                disableDPoP: dpopConfig === undefined ? true : undefined,
                 debugLogs: enableLogging,
                 scopes: scope?.split(" ")
             })
@@ -957,15 +1014,15 @@ export class Keycloak {
      */
     updateToken = this.#updateToken.bind(this);
     async #updateToken(minValidity: number = 5): Promise<boolean> {
-        if (!this.didInitialize) {
+        if (!this.didInitialize && this.#state.initOptions !== undefined) {
             await this.#state.dInitialized.pr;
         }
 
         const { oidc } = this.#state;
 
-        assert(oidc !== undefined);
-
-        assert(oidc.isUserLoggedIn, "updateToken called too early");
+        if (!oidc?.isUserLoggedIn) {
+            throw new Error("Unable to update token, no refresh token available.");
+        }
 
         if (!this.isTokenExpired(minValidity)) {
             return false;
@@ -974,6 +1031,18 @@ export class Keycloak {
         await oidc.renewTokens();
 
         return true;
+    }
+
+    /** Returns the access token, refreshing it first if needed. */
+    getToken = this.#getToken.bind(this);
+    async #getToken(): Promise<string> {
+        await this.updateToken();
+
+        if (!this.token) {
+            throw new Error("Not authenticated");
+        }
+
+        return this.token;
     }
 
     /**
@@ -1054,6 +1123,12 @@ export class Keycloak {
 
         return (this.#state.userInfo = await keycloakUtils.fetchUserInfo({ accessToken }));
     }
+
+    /**
+     * Pass the access token in the Authorization header as a Bearer token.
+     * NOTE oidc-spa: The global fetch interceptor handles DPoP proofs and nonces.
+     */
+    fetch = (url: URL | RequestInfo, init?: RequestInit): Promise<Response> => fetch(url, init);
 
     /**
      * This property does not exist in the original keycloak-js module.

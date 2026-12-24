@@ -157,7 +157,8 @@ export function createUtils<User>(params: {
                             });
                         } catch (error) {
                             if (!(error instanceof OidcInitializationError)) {
-                                throw error;
+                                dClientCtx.reject(error);
+                                return;
                             }
 
                             dClientCtx.resolve({

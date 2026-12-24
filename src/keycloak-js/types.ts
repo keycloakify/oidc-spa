@@ -43,6 +43,8 @@ export interface KeycloakServerConfig {
  * OpenIdProviderMetadata The OpenID version of the adapter configuration, based on the {@link https://openid.net/specs/openid-connect-discovery-1_0.html#ProviderMetadata OpenID Connect Discovery specification}.
  */
 export interface OpenIdProviderMetadata {
+    /** URL that the OpenID Provider asserts as its issuer identifier. */
+    issuer: string;
     /** URL of the OP's OAuth 2.0 Authorization Endpoint. */
     authorization_endpoint: string;
     /** URL of the OP's OAuth 2.0 Token Endpoint. */
@@ -53,6 +55,8 @@ export interface OpenIdProviderMetadata {
     check_session_iframe?: string;
     /** URL at the OP to which an RP can perform a redirect to request that the End-User be logged out at the OP. */
     end_session_endpoint?: string;
+    /** Signing algorithms supported by the authorization server for DPoP proofs. */
+    dpop_signing_alg_values_supported?: string[];
 }
 
 export interface Acr {
@@ -252,6 +256,24 @@ export interface KeycloakInitOptions {
      */
     //logoutMethod?: 'GET' | 'POST';
     logoutMethod?: "GET";
+
+    /**
+     * Enables DPoP for this instance. Omit to use Bearer tokens.
+     * NOTE oidc-spa: The Vite plugin or oidcEarlyInit must enable the matching DPoP mode.
+     */
+    dpopConfig?: DPoPConfig;
+}
+
+export interface DPoPConfig {
+    /**
+     * "auto" allows Bearer fallback. "strict" requires DPoP.
+     * NOTE oidc-spa: "strict" corresponds to the interceptor's "enforced" mode.
+     */
+    mode: "auto" | "strict";
+    /** NOTE oidc-spa: Only ES256 is supported. */
+    alg?: "ES256";
+    /** NOTE oidc-spa: The Web Crypto fallback stores keys in memory. */
+    strictStorage?: false;
 }
 
 export interface KeycloakLoginOptions {
