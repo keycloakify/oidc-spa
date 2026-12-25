@@ -321,6 +321,22 @@ test("ordinary home visits retain query parameters and fragments", () => {
     assert.equal(location.href, "https://app.test/app/?tab=security#methods");
 });
 
+for (const suffix of ["", "?tab=security", "#methods", "?tab=security#methods"]) {
+    test(`home without trailing slash is under the application base: /app${suffix}`, () => {
+        const { api, location } = browser({}, undefined);
+        const originalUrl = `https://app.test/app${suffix}`;
+        location.href = originalUrl;
+        assert.equal(api.oidcEarlyInit({ BASE_URL: "/app/" }).shouldLoadApp, true);
+        assert.equal(location.href, originalUrl);
+    });
+}
+
+test("a sibling path sharing the prefix is still outside the application base", () => {
+    const { api, location } = browser({}, undefined);
+    location.href = "https://app.test/app2?next=/app/";
+    assert.throws(() => api.oidcEarlyInit({ BASE_URL: "/app/" }), /Configuration Error/);
+});
+
 for (const suffix of ["?ref=https://example.com", "#from=https://example.com"]) {
     test(`mock initialization preserves an embedded URL in /app/products${suffix}`, async () => {
         const { api, location } = browser({}, undefined);
