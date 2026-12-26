@@ -55,7 +55,6 @@ import { ensureNonBlankPaint } from "../tools/ensureNonBlankPaint";
 import { setRoutingCookie, clearRoutingCookie } from "./RoutingCookie";
 import { loadWebCryptoFallback, hasLoadedWebCryptoFallback } from "../tools/loadWebCryptoFallback";
 import type { Evt } from "../tools/Evt";
-import { SESSION_STORAGE_GLOBAL_PREFIX } from "../tools/lazySessionStorage";
 import { createGetUser } from "./createGetUser";
 import { fnv1aHashToHex } from "../tools/fnv1aHashToHex";
 import { noUndefined } from "../tools/tsafe/noUndefined";
@@ -736,6 +735,8 @@ export async function createOidc_nonMemoized<User>(params: {
         }
     }
 
+    let clearSessionStoragePersistedTokensIfAny: () => void = () => {};
+
     const oidcClientTsUserManager = (() => {
         if (oidcProviderMetadata === undefined) {
             return createObjectThatThrowsIfAccessed<OidcClientTsUserManager>({
@@ -759,17 +760,23 @@ export async function createOidc_nonMemoized<User>(params: {
                         return new InMemoryWebStorage();
                     }
 
-                    const storage = createLazySessionStorage({ storageId: configId });
+                    const store = createLazySessionStorage({ storageId: configId });
+
+                    clearSessionStoragePersistedTokensIfAny = () => {
+                        if (store.getIsPersistenceEnabled()) {
+                            store.clear();
+                        }
+                    };
 
                     if (evtIsThereMoreThanOneInstanceThatCantUseIframes.current) {
-                        storage.persistCurrentStateAndSubsequentChanges();
+                        store.persistCurrentStateAndSubsequentChanges();
                     } else {
                         evtIsThereMoreThanOneInstanceThatCantUseIframes.subscribe(() => {
-                            storage.persistCurrentStateAndSubsequentChanges();
+                            store.persistCurrentStateAndSubsequentChanges();
                         });
                     }
 
-                    return storage;
+                    return store;
                 })()
             }),
             stateStore: new WebStorageStateStore({
@@ -1355,8 +1362,6 @@ export async function createOidc_nonMemoized<User>(params: {
         return oidc_notLoggedIn;
     }
 
-    log?.("User is logged in");
-
     assert(oidcProviderMetadata !== undefined, "30483403");
 
     const { oidcClientTsUserToTokens } = createOidcClientTsUserToTokens({
@@ -1371,6 +1376,19 @@ export async function createOidc_nonMemoized<User>(params: {
         oidcClientTsUser: resultOfLoginProcess.oidcClientTsUser,
         currentGetServerDateNow: undefined
     });
+
+    if (resultOfLoginProcess.isRestoredFromSessionStorage) {
+        // A scoped instance can stay dormant long after the app has reloaded.
+        const expirationTime =
+            currentTokens.refreshTokenExpirationTime ?? currentTokens.accessTokenExpirationTime;
+
+        if (expirationTime - currentTokens.getServerDateNow() < 5_000) {
+            clearSessionStoragePersistedTokensIfAny();
+            return createOidc_nonMemoized(params);
+        }
+    }
+
+    log?.("User is logged in");
 
     const onTokenChanges = new Set<(tokens: OidcTokens) => void>();
 
@@ -1460,23 +1478,6 @@ export async function createOidc_nonMemoized<User>(params: {
                 assert(false);
             }
 
-            const clearPersistedTokensIfSessionStorageIfAny = () => {
-                let hasRemoved = false;
-
-                for (let i = sessionStorage.length - 1; i >= 0; i--) {
-                    const key = sessionStorage.key(i);
-                    assert(key !== null, "323303");
-                    if (key.startsWith(SESSION_STORAGE_GLOBAL_PREFIX)) {
-                        hasRemoved = true;
-                        sessionStorage.removeItem(key);
-                    }
-                }
-
-                if (hasRemoved) {
-                    log?.("The persisted session in sessionStorage was probably no longer valid");
-                }
-            };
-
             let oidcClientTsUser: OidcClientTsUser;
 
             switch (result_loginSilent.outcome) {
@@ -1517,7 +1518,7 @@ export async function createOidc_nonMemoized<User>(params: {
                                 break;
                         }
 
-                        clearPersistedTokensIfSessionStorageIfAny();
+                        clearSessionStoragePersistedTokensIfAny();
 
                         completeLoginOrRefreshProcess();
 
@@ -1563,7 +1564,7 @@ export async function createOidc_nonMemoized<User>(params: {
                         }
 
                         if (oidcClientTsUser_scope === undefined) {
-                            clearPersistedTokensIfSessionStorageIfAny();
+                            clearSessionStoragePersistedTokensIfAny();
 
                             completeLoginOrRefreshProcess();
 
@@ -2044,7 +2045,8 @@ export async function createOidc_nonMemoized<User>(params: {
         refreshUser
     });
 
-    if (resultOfLoginProcess.isRestoredFromSessionStorage) {
+    // Without a refresh token, renewal requires a redirect. Wait for the caller's returnToUrl.
+    if (resultOfLoginProcess.isRestoredFromSessionStorage && currentTokens.hasRefreshToken) {
         await oidc_loggedIn.getTokens();
     }
 

@@ -18,6 +18,8 @@ const stubs = {
     "../vendor/frontend/oidc-client-ts": `
         export class UserManager {
             constructor(settings) { this.settings = settings; }
+            async getUser() { return JSON.parse(this.settings.userStore.store.getItem("user")); }
+            async signinRedirect({ state }) { fixture.redirect = state.rootRelativeReturnToUrl; }
             signinRedirectCallback() { return this.exchangeTokens(); }
             async exchangeTokens() {
                 if (this.settings.dpop) {
@@ -39,7 +41,9 @@ const stubs = {
                 return fixture.issueTokens(this.settings);
             }
         }
-        export class WebStorageStateStore {}
+        export class WebStorageStateStore {
+            constructor({ store }) { this.store = store; }
+        }
         export class InMemoryWebStorage {}
     `,
     "./loginSilent": `
@@ -78,6 +82,7 @@ const { outputFiles } = await build({
             export { setHomeUrlAndValidRedirectUri } from "./src/core/earlyInit_homeUrlAndValidRedirectUri";
             export { createGetAppServerDateNow } from "./src/tools/createGetAppServerDateNow";
             export { createOidcClientTsUserToTokens } from "./src/core/oidcClientTsUserToTokens";
+            export { fnv1aHashToHex } from "./src/tools/fnv1aHashToHex";
         `,
         resolveDir: fileURLToPath(new URL("../../", import.meta.url))
     },
@@ -111,6 +116,10 @@ const readProof = proof => JSON.parse(Buffer.from(proof.split(".")[1], "base64ur
 function storage() {
     const values = new Map();
     return {
+        get length() {
+            return values.size;
+        },
+        key: index => [...values.keys()][index] ?? null,
         getItem: key => values.get(key) ?? null,
         setItem: (key, value) => values.set(key, value),
         removeItem: key => values.delete(key)
@@ -208,6 +217,7 @@ async function load(options = {}) {
     };
     const module = { exports: {} };
     const browser = {
+        sessionStorage: storage(),
         heads,
         exchanges,
         resources,
@@ -278,12 +288,26 @@ async function load(options = {}) {
         clearTimeout,
         fetch: (...args) => window.fetch(...args),
         localStorage: storage(),
-        sessionStorage: storage(),
+        sessionStorage: browser.sessionStorage,
+        history: { pushState() {} },
         BroadcastChannel: class {
             postMessage() {}
         }
     });
     const api = module.exports;
+    browser.persistUser = (scope, user) => {
+        const configId = api.fnv1aHashToHex(
+            JSON.stringify({
+                issuerUri: "https://auth.test",
+                clientId: "app",
+                scopes: ["openid", scope]
+            })
+        );
+        const key = `oidc-spa:lazy-session-storage:${configId}:user`;
+        browser.sessionStorage.setItem("oidc-spa:more-than-one-instance-cant-use-iframe", "true");
+        browser.sessionStorage.setItem(key, JSON.stringify(user));
+        return key;
+    };
     browser.convertTokens = params =>
         api
             .createOidcClientTsUserToTokens({
@@ -422,6 +446,49 @@ test("a fresh access-token timestamp supersedes a retained ID token during resto
     assert.equal(tokens.issuedAtTime, browser.serverNow());
     assert.equal(browser.heads.length, 0);
 });
+
+for (const { scenario, hasRefreshToken, refreshExpiresIn, elapsed } of [
+    { scenario: "expired refresh token", hasRefreshToken: true, refreshExpiresIn: 3600, elapsed: 3601 },
+    { scenario: "unknown refresh lifetime", hasRefreshToken: true, elapsed: 3601 },
+    { scenario: "expired access token only", hasRefreshToken: false, elapsed: 3601 },
+    { scenario: "10 seconds left and no refresh token", hasRefreshToken: false, elapsed: 3590 }
+]) {
+    test(`a restored scope redirects to the requested route (${scenario})`, async () => {
+        const browser = await load();
+        browser.window.document.visibilityState = "visible";
+        const user = browser.fixture.issueTokens({
+            scope: "openid resource:vault",
+            dpop: true
+        });
+        if (hasRefreshToken) {
+            user.__oidc_spa_tokenResponse.refresh_expires_in = refreshExpiresIn;
+        } else {
+            delete user.refresh_token;
+        }
+        browser.elapse(elapsed * 1000);
+        const vaultKey = browser.persistUser("resource:vault", user);
+        const rootKey = browser.persistUser(
+            "profile",
+            browser.fixture.issueTokens({ scope: "openid profile" })
+        );
+        const pending = browser.create({ sessionRestorationMethod: "foreground redirect" });
+        await browser.advance(0);
+        const oidc = await pending;
+
+        void oidc.getAccessToken({
+            scopes: ["resource:vault"],
+            returnToUrl: "https://app.test/app/vault"
+        });
+        await browser.advance(0);
+
+        assert.equal(browser.fixture.redirect, "/app/vault");
+        assert.equal(browser.exchanges.length, 0);
+        assert.ok(browser.sessionStorage.getItem(rootKey));
+        if (elapsed >= user.__oidc_spa_tokenResponse.expires_in) {
+            assert.equal(browser.sessionStorage.getItem(vaultKey), null);
+        }
+    });
+}
 
 test("the first proof uses app time, then token-derived time takes precedence", async () => {
     const browser = await load();

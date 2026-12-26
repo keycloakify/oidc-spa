@@ -15,11 +15,17 @@ type DPoPStore = {
 // NOTE: Using object instead of Map because Map is not freezed.
 const dpopStoreByClientId: { [configId: string]: DPoPStore | undefined } = {};
 
-function createAndRecordDPoPStore(params: {
+function getOrCreateDPoPStore(params: {
     implementation: "indexedDB" | "in memory";
     configId: string;
 }): DPoPStore {
     const { configId, implementation } = params;
+
+    const existingStore = dpopStoreByClientId[configId];
+
+    if (existingStore !== undefined) {
+        return existingStore;
+    }
 
     let dpopStore: DPoPStore;
 
@@ -96,8 +102,6 @@ function createAndRecordDPoPStore(params: {
             break;
     }
 
-    assert(!(configId in dpopStoreByClientId), "30439");
-
     dpopStoreByClientId[configId] = dpopStore;
 
     return dpopStore;
@@ -127,7 +131,7 @@ const exports_createDPoPStore: import("./createOidc").Exports_DPoP["createDPoPSt
     configId,
     clientId
 }) => {
-    const dpopStore = createAndRecordDPoPStore({ implementation, configId });
+    const dpopStore = getOrCreateDPoPStore({ implementation, configId });
 
     function addToJSONPropertyToKeys(dpopState: DPoPState): void {
         if (Object.getOwnPropertyNames(dpopState.keys).includes("toJSON")) {
