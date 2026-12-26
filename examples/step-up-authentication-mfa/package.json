@@ -1,0 +1,41 @@
+{
+    "name": "oidc-spa_step-up-authentication-mfa-example",
+    "description": "Step-up Authentication with MFA:Extends the [React Router Framework example](https://react-router-framework.oidc-spa.dev/) to require MFA before deleting todos. See how `oidc.startAuthorization()` requests a higher authentication level from [Keycloak](https://www.keycloak.org/) and how the [Express](https://expressjs.com/) API enforces it using the `acr` claim in the access token. (15) highlight:app/routes/_auth/danger-zone.tsx",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "concurrently --kill-others \"react-router dev\" \"tsx watch server/index.ts --api-only\"",
+        "build:client": "react-router build",
+        "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/index.mjs",
+        "build": "npm run build:client && npm run build:server",
+        "typecheck": "react-router typegen && tsc --noEmit",
+        "start": "node dist/server/index.mjs"
+    },
+    "dependencies": {
+        "@upstash/redis": "1.41.1",
+        "dotenv": "18.0.10",
+        "express": "5.3.0",
+        "oidc-spa": "next",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "react-router": "8.5.3",
+        "srvx": "1.0.8",
+        "zod": "4.6.7"
+    },
+    "devDependencies": {
+        "@react-router/dev": "8.5.3",
+        "@react-router/fs-routes": "8.5.3",
+        "@types/express": "5.0.6",
+        "@types/node": "26.6.11",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "concurrently": "10.0.7",
+        "esbuild": "0.28.2",
+        "tsx": "4.23.15",
+        "typescript": "7.0.2",
+        "vite": "8.4.0"
+    },
+    "engines": {
+        "node": ">=22.22.0"
+    }
+}

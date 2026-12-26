@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+    <head>
+        <meta charset="UTF-8" />
+        <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+        <link
+            rel="icon"
+            type="image/png"
+            href="<%= htmlWebpackPlugin.files.publicPath %>favicon-light.png"
+        />
+        <link
+            rel="icon"
+            type="image/png"
+            href="<%= htmlWebpackPlugin.files.publicPath %>favicon-dark.png"
+            media="(prefers-color-scheme: dark)"
+        />
+        <title>oidc-spa without the Vite plugin</title>
+        <meta name="description" content="How to set up oidc-spa manually, without its Vite plugin." />
+    </head>
+    <body>
+        <div id="root"></div>
+    </body>
+</html>

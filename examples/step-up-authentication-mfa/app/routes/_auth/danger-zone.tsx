@@ -1,0 +1,42 @@
+import { Form, redirect, useNavigation, href } from "react-router";
+import { getOidc, fetchWithAuth } from "~/oidc";
+
+export async function clientLoader() {
+    const oidc = await getOidc({ assert: "user logged in" });
+    const user = await oidc.getUser();
+
+    if (!user.hasEidas2Acr) {
+        if (!(await user.hasSecondFactor())) {
+            return redirect(href("/account"));
+        }
+
+        await oidc.startAuthorization({
+            authorizationParams: {
+                claims: JSON.stringify({
+                    id_token: { acr: { essential: true, values: ["eidas2"] } }
+                })
+            }
+        });
+    }
+}
+
+export async function clientAction() {
+    const response = await fetchWithAuth("/api/todos", { method: "DELETE" });
+    if (response.status === 403) {
+        throw new Response("The access token does not confirm MFA.", { status: 403 });
+    }
+    if (!response.ok) throw response;
+    return redirect("/todo-list");
+}
+
+export default function DangerZone() {
+    const isSubmitting = useNavigation().formMethod === "POST";
+
+    return (
+        <Form method="post">
+            <button className="button-danger" disabled={isSubmitting}>
+                Delete all my todos
+            </button>
+        </Form>
+    );
+}
