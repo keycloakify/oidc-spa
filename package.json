@@ -35,6 +35,7 @@
         "start:react-router-framework": "bash ./scripts/start-example.sh react-router-framework dev",
         "start:react-router-data": "bash ./scripts/start-example.sh react-router-data dev",
         "start:react-router-declarative": "bash ./scripts/start-example.sh react-router-declarative dev",
+        "start:manual-setup": "bash ./scripts/start-example.sh manual-setup dev",
         "start:next": "bash ./scripts/start-example.sh next dev",
         "start:tanstack-start": "bash ./scripts/start-example.sh tanstack-start dev",
         "start:tanstack-start-prerendered": "bash ./scripts/start-example.sh tanstack-start-prerendered dev",
