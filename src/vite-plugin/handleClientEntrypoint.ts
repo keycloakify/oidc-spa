@@ -5,7 +5,7 @@ import { promises as fs, readFileSync, existsSync } from "node:fs";
 import * as path from "node:path";
 import { assert } from "../tools/tsafe/assert";
 import type { Equals } from "../tools/tsafe/Equals";
-import type { ProjectType } from "./projectType";
+import { getTanstackStartFramework, type ProjectType } from "./projectType";
 import {
     resolveCandidate,
     resolvePackageFile,
@@ -199,12 +199,12 @@ function resolveEntryForProject({
 
             const entryPath =
                 candidate ??
-                resolvePackageFile("@tanstack/react-start", [
-                    "dist",
-                    "plugin",
-                    "default-entry",
-                    "client.tsx"
-                ]);
+                resolvePackageFile(
+                    `@tanstack/${getTanstackStartFramework({
+                        pluginNames: config.plugins.map(({ name }) => name)
+                    })}-start`,
+                    ["dist", "plugin", "default-entry", "client.tsx"]
+                );
 
             const normalized = normalizeAbsolute(entryPath);
 

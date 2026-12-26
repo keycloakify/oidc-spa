@@ -38,7 +38,10 @@ export function createHandleTanstackStartClientOutput(params: {
     const bootstrapSource = getClientEntrypointSource({
         applicationEntrypointImportSpecifier: APPLICATION_ENTRY_PLACEHOLDER
     });
-    const applicationEntryBuildMarker = getApplicationEntryBuildMarker({ bootstrapSource });
+    const applicationEntryBuildMarkerKey = getApplicationEntryBuildMarkerKey({ bootstrapSource });
+    const applicationEntryBuildMarker = getApplicationEntryBuildMarker({
+        applicationEntryBuildMarkerKey
+    });
 
     function resolveId(id: string): null | string | { id: string; external: true } {
         if (id === BOOTSTRAP_ENTRY_ID) {
@@ -89,10 +92,17 @@ export function createHandleTanstackStartClientOutput(params: {
             this.error("oidc-spa: The TanStack Start client bootstrap chunk was not emitted.");
         }
 
-        const applicationEntryChunks = Object.values(bundle).filter(
+        const entryChunks = Object.values(bundle).filter(
             (output): output is Rollup.OutputChunk =>
                 output.type === "chunk" && output.isEntry && output !== bootstrapChunk
         );
+
+        // NOTE: TanStack Start Solid also emits the code split route chunks as entries,
+        // the application entry is the one that carries the build marker.
+        const applicationEntryChunks =
+            entryChunks.length === 1
+                ? entryChunks
+                : entryChunks.filter(chunk => chunk.code.includes(applicationEntryBuildMarkerKey));
 
         if (applicationEntryChunks.length !== 1) {
             this.error(
@@ -214,7 +224,7 @@ function initializeViteMetadataForPrebuiltChunk(params: {
     };
 }
 
-function getApplicationEntryBuildMarker(params: { bootstrapSource: string }): string {
+function getApplicationEntryBuildMarkerKey(params: { bootstrapSource: string }): string {
     const { bootstrapSource } = params;
     const packageVersion = findOidcSpaPackageVersion();
 
@@ -225,9 +235,15 @@ function getApplicationEntryBuildMarker(params: { bootstrapSource: string }): st
         .digest("hex")
         .slice(0, 16);
 
+    return `__oidcSpaBuild_${fingerprint}`;
+}
+
+function getApplicationEntryBuildMarker(params: { applicationEntryBuildMarkerKey: string }): string {
+    const { applicationEntryBuildMarkerKey } = params;
+
     // This property read survives tree-shaking and executes only after the
     // security bootstrap elects to load the application.
-    return `globalThis[${JSON.stringify(`__oidcSpaBuild_${fingerprint}`)}];`;
+    return `globalThis[${JSON.stringify(applicationEntryBuildMarkerKey)}];`;
 }
 
 function findOidcSpaPackageVersion(): string {

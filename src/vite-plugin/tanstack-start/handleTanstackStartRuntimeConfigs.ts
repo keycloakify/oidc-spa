@@ -3,6 +3,7 @@ import * as path from "node:path";
 import type { PluginContext } from "rollup";
 import type { ResolvedConfig, ViteDevServer } from "vite";
 import { babelParser, babelTraverse, type NodePath } from "../../vendor/build-runtime/babel";
+import { getTanstackStartFramework } from "../projectType";
 
 /**
  * Keep this runtime policy in sync with RuntimeConfigs. The companion type
@@ -53,7 +54,9 @@ export function createHandleTanstackStartRuntimeConfigs(params: { resolvedConfig
     const { resolvedConfig } = params;
     const virtualId = "virtual:oidc-spa/tanstack-start-public-env";
     const resolvedId = `\0${virtualId}`;
-    const adapterId = "oidc-spa/tanstack-start-react";
+    const adapterId = `oidc-spa/tanstack-start-${getTanstackStartFramework({
+        pluginNames: (resolvedConfig.plugins ?? []).map(({ name }) => name)
+    })}`;
     let scanPromise:
         | Promise<{
               publicEnvNames: string[];

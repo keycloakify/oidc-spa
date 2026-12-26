@@ -9,6 +9,7 @@ import {
     splitId,
     normalizeRequestPath
 } from "../utils";
+import { getTanstackStartFramework } from "../projectType";
 
 type EntryResolution = {
     absolutePath: string;
@@ -21,6 +22,10 @@ const ORIGINAL_QUERY_PARAM = "oidc-spa-original";
 export function createHandleTanStackStartServerEntrypoint(params: HandlerFactoryParams) {
     const { resolvedConfig, oidcSpaVitePluginParams } = params;
 
+    const framework = getTanstackStartFramework({
+        pluginNames: resolvedConfig.plugins.map(({ name }) => name)
+    });
+
     const entryResolution = (() => {
         const { root } = resolvedConfig;
 
@@ -32,7 +37,7 @@ export function createHandleTanStackStartServerEntrypoint(params: HandlerFactory
 
         const entryPath =
             candidate ??
-            resolvePackageFile("@tanstack/react-start", [
+            resolvePackageFile(`@tanstack/${framework}-start`, [
                 "dist",
                 "plugin",
                 "default-entry",
@@ -81,7 +86,14 @@ export function createHandleTanStackStartServerEntrypoint(params: HandlerFactory
             `import serverEntry_original from "./${path.basename(
                 entryResolution.absolutePath
             )}?${ORIGINAL_QUERY_PARAM}=true";`,
-            `import { withOidcSpaServerEntry } from "oidc-spa/tanstack-start/server-entry";`,
+            `import { withOidcSpaServerEntry } from "${(() => {
+                switch (framework) {
+                    case "react":
+                        return "oidc-spa/tanstack-start/server-entry";
+                    case "solid":
+                        return "oidc-spa/tanstack-start-solid/server-entry";
+                }
+            })()}";`,
             ``,
             `const serverEntry = withOidcSpaServerEntry({`,
             `    serverEntry_original,`,

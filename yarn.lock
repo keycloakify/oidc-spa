@@ -1669,6 +1669,11 @@
   resolved "https://registry.yarnpkg.com/@noble/hashes/-/hashes-2.5.0.tgz#c427384e9fd0a766ae8861c7576efeb565dc75a2"
   integrity sha512-SJV8dKyHXdSX3YveupF9LGoP5fzCZVsB0uC9m30zc0b3/K6yElQq4VKAaCnw06yr2/sznoE7FrBBFRVtiUi7nA==
 
+"@nothing-but/utils@~0.17.0":
+  version "0.17.0"
+  resolved "https://registry.yarnpkg.com/@nothing-but/utils/-/utils-0.17.0.tgz#eab601990c71ef29053ffc484909f2d1f26d88d8"
+  integrity sha512-TuCHcHLOqDL0SnaAxACfuRHBNRgNJcNn9X0GiH5H3YSDBVquCr3qEIG3FOQAuMyZCbu9w8nk2CHhOsn7IvhIwQ==
+
 "@nuxt/kit@^4.3.1":
   version "4.4.8"
   resolved "https://registry.yarnpkg.com/@nuxt/kit/-/kit-4.4.8.tgz#19e583f8e29c5363fd41f6f25995d2ae00611096"
@@ -1880,6 +1885,150 @@
   resolved "https://registry.yarnpkg.com/@rollup/rollup-win32-x64-msvc/-/rollup-win32-x64-msvc-4.62.2.tgz#3671ce3f9b928d5c01f879792d5c0b60ae14d4ad"
   integrity sha512-BfzEnDJOt9T8M989/lA37EcJgat01wLRnoi5dQf3QzOH7jzpqTAzdDbVfRljVr5r+jzKqpbHeyOfAaXxAd0PAA==
 
+"@solid-devtools/debugger@^0.28.1":
+  version "0.28.1"
+  resolved "https://registry.yarnpkg.com/@solid-devtools/debugger/-/debugger-0.28.1.tgz#5c2e9d533ef65ac9debb4b1c3a625c6494f811c6"
+  integrity sha512-6qIUI6VYkXoRnL8oF5bvh2KgH71qlJ18hNw/mwSyY6v48eb80ZR48/5PDXufUa3q+MBSuYa1uqTMwLewpay9eg==
+  dependencies:
+    "@nothing-but/utils" "~0.17.0"
+    "@solid-devtools/shared" "^0.20.0"
+    "@solid-primitives/bounds" "^0.1.1"
+    "@solid-primitives/event-listener" "^2.4.1"
+    "@solid-primitives/keyboard" "^1.3.1"
+    "@solid-primitives/rootless" "^1.5.1"
+    "@solid-primitives/scheduled" "^1.5.1"
+    "@solid-primitives/static-store" "^0.1.1"
+    "@solid-primitives/utils" "^6.3.1"
+
+"@solid-devtools/logger@^0.9.4":
+  version "0.9.11"
+  resolved "https://registry.yarnpkg.com/@solid-devtools/logger/-/logger-0.9.11.tgz#a94d8ec640df8887eca7a0aaf8b2788adb244228"
+  integrity sha512-THbiY1iQlieL6vdgJc4FIsLe7V8a57hod/Thm8zdKrTkWL88UPZjkBBfM+mVNGusd4OCnAN20tIFBhNnuT1Dew==
+  dependencies:
+    "@nothing-but/utils" "~0.17.0"
+    "@solid-devtools/debugger" "^0.28.1"
+    "@solid-devtools/shared" "^0.20.0"
+    "@solid-primitives/utils" "^6.3.1"
+
+"@solid-devtools/shared@^0.20.0":
+  version "0.20.0"
+  resolved "https://registry.yarnpkg.com/@solid-devtools/shared/-/shared-0.20.0.tgz#1dff1573ee3bc43acd6d2dc3a2ed3765b20dcd3c"
+  integrity sha512-o5TACmUOQsxpzpOKCjbQqGk8wL8PMi+frXG9WNu4Lh3PQVUB6hs95Kl/S8xc++zwcMguUKZJn8h5URUiMOca6Q==
+  dependencies:
+    "@nothing-but/utils" "~0.17.0"
+    "@solid-primitives/event-listener" "^2.4.1"
+    "@solid-primitives/media" "^2.3.1"
+    "@solid-primitives/refs" "^1.1.1"
+    "@solid-primitives/rootless" "^1.5.1"
+    "@solid-primitives/scheduled" "^1.5.1"
+    "@solid-primitives/static-store" "^0.1.1"
+    "@solid-primitives/styles" "^0.1.1"
+    "@solid-primitives/utils" "^6.3.1"
+
+"@solid-primitives/bounds@^0.1.1":
+  version "0.1.9"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/bounds/-/bounds-0.1.9.tgz#3a620c47ae2439386f992ae461de40f9160df2a7"
+  integrity sha512-DEHFcTsEP01YAZvFNAx8QdpQwj+Wd52MN4wDbNPhcVoQ6gLb2I87Z5GFBijWX70UaH9OW9pIdNdRO02VHulozA==
+  dependencies:
+    "@solid-primitives/event-listener" "^2.4.8"
+    "@solid-primitives/resize-observer" "^2.2.2"
+    "@solid-primitives/static-store" "^0.1.6"
+    "@solid-primitives/utils" "^6.4.3"
+
+"@solid-primitives/event-listener@^2.4.1", "@solid-primitives/event-listener@^2.4.8":
+  version "2.4.8"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/event-listener/-/event-listener-2.4.8.tgz#fd9c7f92e482959f8393caac9684a4be7a239201"
+  integrity sha512-t+OuPMGShvq8t7awSbDZ4IpwT/R/i/yQqGsM7ONaPb1H0D86c+MxZyP1vZyc/A3lJK+PE+ZndG8D5vSjnT7/vw==
+  dependencies:
+    "@solid-primitives/utils" "^6.4.3"
+
+"@solid-primitives/keyboard@^1.3.1":
+  version "1.3.9"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/keyboard/-/keyboard-1.3.9.tgz#4233de27e2059a08cb7d94dfcd9a1bfa9df86fb6"
+  integrity sha512-H36b/kkarbG3wN5qY+CzorHCt+6sdu34WwiP9OVaySmRgQ69846xKqazjbExG7Idz19xHYrhLPCF0i82/05qug==
+  dependencies:
+    "@solid-primitives/event-listener" "^2.4.8"
+    "@solid-primitives/rootless" "^1.5.6"
+    "@solid-primitives/utils" "^6.4.3"
+
+"@solid-primitives/media@^2.3.1":
+  version "2.3.8"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/media/-/media-2.3.8.tgz#929ff27c6d30277661228100f991ecd7951573a7"
+  integrity sha512-WrpblgvRIV94IQSuyiEd1SLePEvDVdV57pcyExPwbgJ19uK8woVA9jvdkn7fa9PUekZzk9unnGDJy8uaxle5Jg==
+  dependencies:
+    "@solid-primitives/event-listener" "^2.4.8"
+    "@solid-primitives/rootless" "^1.5.6"
+    "@solid-primitives/static-store" "^0.1.6"
+    "@solid-primitives/utils" "^6.4.3"
+
+"@solid-primitives/refs@^1.0.8", "@solid-primitives/refs@^1.1.1":
+  version "1.1.6"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/refs/-/refs-1.1.6.tgz#79ecb96198cd36c2ce1676aa3c103b00e99d4aa5"
+  integrity sha512-8US/H10CtVmMZwna4bzl1U5DnaytaaCKm0oLVmrL9LDhgR7N08xXTkhSO8jdR6T+b8mIV11kJAGlEr4NQx+chg==
+  dependencies:
+    "@solid-primitives/utils" "^6.4.3"
+
+"@solid-primitives/resize-observer@^2.2.2":
+  version "2.2.2"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/resize-observer/-/resize-observer-2.2.2.tgz#575d9dadb1af56c29b46cee5b2b71f8f16e9cd87"
+  integrity sha512-4M+9NBMT5pfupg7Rr9rlAGW1fXxfHzuD3BuaaCX2wYl+/W0dNvCg7+taB9CZeQMUiYQKZWt4u1+xo/Y7S5fc5w==
+  dependencies:
+    "@solid-primitives/event-listener" "^2.4.8"
+    "@solid-primitives/rootless" "^1.5.6"
+    "@solid-primitives/static-store" "^0.1.6"
+    "@solid-primitives/utils" "^6.4.3"
+
+"@solid-primitives/rootless@^1.5.1", "@solid-primitives/rootless@^1.5.6":
+  version "1.5.6"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/rootless/-/rootless-1.5.6.tgz#1a87b82fe4eca1206f0733a113dc72cbf12bd132"
+  integrity sha512-jOCT199AkV582IPW1HVAcwGEN4S1KdOWzC+//7UM/5hXEOUJYl/18S1ZCsR05VlcpzTZQDdqce4V20rZObvrDg==
+  dependencies:
+    "@solid-primitives/utils" "^6.4.3"
+
+"@solid-primitives/scheduled@^1.5.1":
+  version "1.5.4"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/scheduled/-/scheduled-1.5.4.tgz#ac651ff5a375ce966c52c2f411e26f9d1bed7aa3"
+  integrity sha512-WiGpLu4xA/QAAeJ901xWGn60Hixb6aQ6nnJBWr4sThrO9g6Dp5Ipxr0+MGpnMv30lEactdRwyYyjldn+SreFKw==
+
+"@solid-primitives/static-store@^0.1.1", "@solid-primitives/static-store@^0.1.6":
+  version "0.1.6"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/static-store/-/static-store-0.1.6.tgz#3dae444b9a493ae987c79146464d7ab5a196a992"
+  integrity sha512-Tn5eeY/zY1DOZ7TumOKOVfysyP82ORfjekPRhpUl9969A4qL1x0EwttwMZCfe6VH62R2kYdJKlCFQuVI60Cn7g==
+  dependencies:
+    "@solid-primitives/utils" "^6.4.3"
+
+"@solid-primitives/styles@^0.1.1":
+  version "0.1.6"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/styles/-/styles-0.1.6.tgz#0297fefc00f7d60cd1cfa9a5d704afc8a7e880f5"
+  integrity sha512-S0AjtnNDp60NtgrPQAtehCAdDNa1zLu/DHooefBx90qJwOaw+3RRhwTsKWkRSpEAC9Pu8MS3FMvtf2XQpErkOQ==
+  dependencies:
+    "@solid-primitives/rootless" "^1.5.6"
+    "@solid-primitives/utils" "^6.4.3"
+
+"@solid-primitives/utils@^6.3.1", "@solid-primitives/utils@^6.4.3":
+  version "6.4.3"
+  resolved "https://registry.yarnpkg.com/@solid-primitives/utils/-/utils-6.4.3.tgz#a3b803bc5d9fb75bf82cd69b8047a8df1851dc9e"
+  integrity sha512-pA2KlF4s+tQEFWB403KY7+iRxykvd6GFjzTazgGSV54hi+p+Q52cChe4kU2+z0ietQu67VmHh7xxNmU1NEqUnw==
+
+"@solidjs/meta@^0.29.4":
+  version "0.29.8"
+  resolved "https://registry.yarnpkg.com/@solidjs/meta/-/meta-0.29.8.tgz#851af22b976dda84e5c2aec6cbbd26df89a71405"
+  integrity sha512-DkK5odQmnNJ/JlDFPf4rV6RaYN+G6ZtJyyb8jPmKAFT6HpRWnajYq4JaiDm/9UdY4rLKLVv+Q4ilkG1CD4x7mw==
+
+"@solidjs/signals@^2.0.6":
+  version "2.0.6"
+  resolved "https://registry.yarnpkg.com/@solidjs/signals/-/signals-2.0.6.tgz#a23e46a8f15d6df9a2b6822ace5955d59a128345"
+  integrity sha512-AY8ZIcCPLAuS0MBX0QhDUtZmrah6rvfqIoUYoepDhugQG2IcCJ/qLpmwl+6uilF9K6Rn4ZT1OMqtq1ucgqJ2Dg==
+
+"@solidjs/web@^2.0.1":
+  version "2.0.6"
+  resolved "https://registry.yarnpkg.com/@solidjs/web/-/web-2.0.6.tgz#e5cfc05bb9b296245f6be87a890ca799bc426c5d"
+  integrity sha512-UqhMQIU38ErYq4hGEVnGNzXCkr0I3uOJ4lSEtg2nnd4U9Zi7KkBoxrSZi38AZ1SlZSEKzrbCNcNqAF9BkeDPYQ==
+  dependencies:
+    csstype "^3.1.0"
+    seroval "^1.8.0"
+    seroval-plugins "^1.8.0"
+
 "@swc/helpers@0.5.23":
   version "0.5.23"
   resolved "https://registry.yarnpkg.com/@swc/helpers/-/helpers-0.5.23.tgz#19287d0d86d962b111376039a50c792902c9a86a"
@@ -1981,6 +2130,20 @@
     prettier "^3.9.6"
     zod "^4.5.4"
 
+"@tanstack/router-generator@1.168.0":
+  version "1.168.0"
+  resolved "https://registry.yarnpkg.com/@tanstack/router-generator/-/router-generator-1.168.0.tgz#0b2a01767246cffccf94aad8273ede128ee721c9"
+  integrity sha512-Ty3y1g96Nq4yMojTH+OTgRFp0oa14LBKhiDW8+SrsdgW2mCpPRzZ8Ix7jjztxmkS8O+AKc2WaLkSskGUe3oEDQ==
+  dependencies:
+    "@babel/types" "^7.29.8"
+    "@tanstack/router-core" "1.171.39"
+    "@tanstack/router-utils" "1.163.0"
+    "@tanstack/virtual-file-routes" "1.162.0"
+    jiti "^2.7.0"
+    magic-string "^0.30.21"
+    prettier "^3.9.6"
+    zod "^4.5.4"
+
 "@tanstack/router-plugin@1.168.48":
   version "1.168.48"
   resolved "https://registry.yarnpkg.com/@tanstack/router-plugin/-/router-plugin-1.168.48.tgz#4be616d21116e682c65d35b28880b927ca6af165"
@@ -1996,6 +2159,21 @@
     unplugin "^3.3.0"
     zod "^4.5.4"
 
+"@tanstack/router-plugin@1.169.0":
+  version "1.169.0"
+  resolved "https://registry.yarnpkg.com/@tanstack/router-plugin/-/router-plugin-1.169.0.tgz#a5d2ef2e98dadc47b10e156583c53d4ba28519c8"
+  integrity sha512-aulFJmvW/rN5zQg/IM1Z5iUueX9dnYjBKxNpFWstpHxbatdlRlEwtSrc57VlBmfzRuckVxpZLi6wH3O40DMLgw==
+  dependencies:
+    "@babel/core" "^7.29.7"
+    "@babel/template" "^7.29.7"
+    "@babel/types" "^7.29.8"
+    "@tanstack/router-core" "1.171.39"
+    "@tanstack/router-generator" "1.168.0"
+    "@tanstack/router-utils" "1.163.0"
+    chokidar "^5.0.0"
+    unplugin "^3.5.0"
+    zod "^4.5.4"
+
 "@tanstack/router-utils@1.162.4":
   version "1.162.4"
   resolved "https://registry.yarnpkg.com/@tanstack/router-utils/-/router-utils-1.162.4.tgz#45350cfde2669b0b751b316b6588ab010c8c87dc"
@@ -2009,6 +2187,65 @@
     diff "^9.0.0"
     pathe "^2.0.3"
     tinyglobby "^0.2.17"
+
+"@tanstack/router-utils@1.163.0":
+  version "1.163.0"
+  resolved "https://registry.yarnpkg.com/@tanstack/router-utils/-/router-utils-1.163.0.tgz#86cc9af88ead303f568358e53f036c2f8acfa95b"
+  integrity sha512-OMeFv8aRwk9Xtf3JhRmQrjtMxCj7qqfnsueASuL8xUgItoblIL9eCIyt4Zv0hk3LBp/s7NqviZgQhiAfDhJb/A==
+  dependencies:
+    "@babel/generator" "^7.29.8"
+    "@babel/parser" "^7.29.8"
+    "@babel/types" "^7.29.8"
+    ansis "^4.3.1"
+    babel-dead-code-elimination "^1.0.12"
+    diff "^9.0.0"
+    pathe "^2.0.3"
+    tinyglobby "^0.2.17"
+
+"@tanstack/solid-router@2.0.0-rc.12":
+  version "2.0.0-rc.12"
+  resolved "https://registry.yarnpkg.com/@tanstack/solid-router/-/solid-router-2.0.0-rc.12.tgz#362b9ac7b4b8895763f218d34c95eb3a309126dc"
+  integrity sha512-AShRCk1Nv61j6+Pxx9DtyJbqq5dL9NzNwOQ6Jf3Q/cbMdqh636sroAO2rHgMqWKEad7fc3Cw8KEODlRlgdHfRA==
+  dependencies:
+    "@solid-devtools/logger" "^0.9.4"
+    "@solid-primitives/refs" "^1.0.8"
+    "@solidjs/meta" "^0.29.4"
+    "@solidjs/web" "^2.0.1"
+    "@tanstack/history" "1.162.5"
+    "@tanstack/router-core" "1.171.39"
+    isbot "^5.1.22"
+
+"@tanstack/solid-start-client@2.0.0-rc.12":
+  version "2.0.0-rc.12"
+  resolved "https://registry.yarnpkg.com/@tanstack/solid-start-client/-/solid-start-client-2.0.0-rc.12.tgz#b15cbe64a9e39a86bdd1eb6d7428b71599cda4e3"
+  integrity sha512-tI4gC+gQXzW9KhQ/g5NxxtQed+kmZy2igSFGdui9kO22LkkNyLCFFgkloM8W5pcnspnzep6EjEEJUMM54K3acA==
+  dependencies:
+    "@tanstack/router-core" "1.171.39"
+    "@tanstack/solid-router" "2.0.0-rc.12"
+    "@tanstack/start-client-core" "1.170.39"
+
+"@tanstack/solid-start-server@2.0.0-rc.12":
+  version "2.0.0-rc.12"
+  resolved "https://registry.yarnpkg.com/@tanstack/solid-start-server/-/solid-start-server-2.0.0-rc.12.tgz#29d3ac98a88afcf6c898ab452e16578f97a0e4c1"
+  integrity sha512-JeYR1DxDuiP7edzGJRt+vWyYAzCpgAo/oD+P1kwkzeTySrBM/f5Fz1kWdleyM20h3XMh4lfjtZzLnxtbxNMg3Q==
+  dependencies:
+    "@tanstack/router-core" "1.171.39"
+    "@tanstack/solid-router" "2.0.0-rc.12"
+    "@tanstack/start-server-core" "1.169.45"
+
+"@tanstack/solid-start@2.0.0-rc.12":
+  version "2.0.0-rc.12"
+  resolved "https://registry.yarnpkg.com/@tanstack/solid-start/-/solid-start-2.0.0-rc.12.tgz#9ee2d1f9e3425b72d73e2407dc15c0de4796e8a2"
+  integrity sha512-16/00xwQvVDMj8qodkiMUZna4Bu5rFPVd+6E2AaIt3sRkDMeLTsgXs8EJTSXa4W2WtawuFXGsxfGJ4qEl/+L4g==
+  dependencies:
+    "@tanstack/solid-router" "2.0.0-rc.12"
+    "@tanstack/solid-start-client" "2.0.0-rc.12"
+    "@tanstack/solid-start-server" "2.0.0-rc.12"
+    "@tanstack/start-client-core" "1.170.39"
+    "@tanstack/start-plugin-core" "1.171.57"
+    "@tanstack/start-server-core" "1.169.45"
+    "@tanstack/start-storage-context" "1.167.41"
+    pathe "^2.0.3"
 
 "@tanstack/start-client-core@1.170.39":
   version "1.170.39"
@@ -2040,6 +2277,33 @@
     "@tanstack/router-utils" "1.162.4"
     "@tanstack/start-server-core" "1.169.45"
     exsolve "^1.1.1"
+    lightningcss "^1.33.0"
+    pathe "^2.0.3"
+    picomatch "^4.0.7"
+    seroval "^1.6.7"
+    source-map "^0.7.6"
+    srvx "^1.0.0"
+    tinyglobby "^0.2.17"
+    ufo "^1.6.4"
+    vitefu "^1.1.3"
+    xmlbuilder2 "^4.0.3"
+    zod "^4.5.4"
+
+"@tanstack/start-plugin-core@1.171.57":
+  version "1.171.57"
+  resolved "https://registry.yarnpkg.com/@tanstack/start-plugin-core/-/start-plugin-core-1.171.57.tgz#3222c11e4582152a51ec592a6fd029cda2e32f18"
+  integrity sha512-zGIIJm3RPFxNjzTWrLUmWGgpEPF10xti7zIdkCKNPufYQaXLZVfo1NSPox6Uf+GvQ7SAJ527ZlfI7QLI9TBEvQ==
+  dependencies:
+    "@babel/code-frame" "7.29.7"
+    "@babel/core" "^7.29.7"
+    "@babel/types" "^7.29.8"
+    "@jridgewell/remapping" "^2.3.5"
+    "@tanstack/router-core" "1.171.39"
+    "@tanstack/router-generator" "1.168.0"
+    "@tanstack/router-plugin" "1.169.0"
+    "@tanstack/router-utils" "1.163.0"
+    "@tanstack/start-server-core" "1.169.45"
+    exsolve "^1.1.3"
     lightningcss "^1.33.0"
     pathe "^2.0.3"
     picomatch "^4.0.7"
@@ -3023,6 +3287,11 @@ csstype@^3.0.2, csstype@^3.2.3:
   resolved "https://registry.yarnpkg.com/csstype/-/csstype-3.2.3.tgz#ec48c0f3e993e50648c86da559e2610995cf989a"
   integrity sha512-z1HGKcYy2xA8AGQfwrn0PAy+PB7X/GSj3UVJW9qKyn43xWa+gl5nXmU4qqLMRzWVLFC8KusUX8T/0kCiOYpAIQ==
 
+csstype@^3.1.0:
+  version "3.2.4"
+  resolved "https://registry.yarnpkg.com/csstype/-/csstype-3.2.4.tgz#e3c565add00793c36f089cc14b70d04d784daa19"
+  integrity sha512-PoKaoPzQapnEoqUSnHx1u6W6ku8CVEgKsnpmmzU3m1nwkidpPBQ8V/Zq2+bWNrsOKoKLwTGdbx6xF7BXP1zLVQ==
+
 debug@^4.1.0, debug@^4.3.1, debug@^4.3.2, debug@^4.4.3:
   version "4.4.3"
   resolved "https://registry.yarnpkg.com/debug/-/debug-4.4.3.tgz#c6ae432d9bd9662582fce08709b038c58e9e3d6a"
@@ -3307,6 +3576,11 @@ exsolve@^1.1.1:
   version "1.2.0"
   resolved "https://registry.yarnpkg.com/exsolve/-/exsolve-1.2.0.tgz#b04645ff58c203984e2f06fd19d2551c914c78ca"
   integrity sha512-h1pQPR9XoeSMdntRNCjyTznaume4UpfXrULBnlkZ2CUM/G5eSa+pBByGldO5uR8dxbPC+OuJXsPPNf+JZ81ADg==
+
+exsolve@^1.1.3:
+  version "1.3.1"
+  resolved "https://registry.yarnpkg.com/exsolve/-/exsolve-1.3.1.tgz#611c44d4205ad161279309ad3a39233f911eb546"
+  integrity sha512-txD0+e6e5uj8ZIKtTgH4wl1ZuNgENMTx/LYtdUDZHUj0juUDGBJHG4NGL3hwoNNj362VGP6gI5KjkVniSqkm5g==
 
 fast-decode-uri-component@^1.0.1:
   version "1.0.1"
@@ -4746,10 +5020,20 @@ seroval-plugins@^1.6.7:
   resolved "https://registry.yarnpkg.com/seroval-plugins/-/seroval-plugins-1.8.0.tgz#1600d792c09548ed6980ec1729aa96c70b78d4c1"
   integrity sha512-96vBb12rDvPPwdKUgWw1op3fGq8AVBFOr0IllbnM72yR5J9WWXF18cQ4g1XfDO7HCyh2dt70P3XdtyRayP8FWg==
 
+seroval-plugins@^1.8.0:
+  version "1.9.2"
+  resolved "https://registry.yarnpkg.com/seroval-plugins/-/seroval-plugins-1.9.2.tgz#68876a2964da1f17683e607ec09e90898c7ca04e"
+  integrity sha512-om5I0C5EGnCLYNjUbuP52vQjjP+3HPoeaw8WB2U6lmdbAY9SW9g7DyZVEzdJr60yzImfDSdEVwmE/cfB5G9S5w==
+
 seroval@^1.6.7:
   version "1.8.2"
   resolved "https://registry.yarnpkg.com/seroval/-/seroval-1.8.2.tgz#d451ae2866501ecdef3c8ff793acdea85fccd69c"
   integrity sha512-zmMxi/9MdLK1MKazLmIP6Rk39RuK0Xydd+QHeOYntS37olJeTjB3+nwVj4ce/ZWiZJeRhcO5htfxt0mUzQBscQ==
+
+seroval@^1.8.0:
+  version "1.9.9"
+  resolved "https://registry.yarnpkg.com/seroval/-/seroval-1.9.9.tgz#3f4c4a7182c871c6555fe6c3b118e6dcc935fa72"
+  integrity sha512-C1fhNOb6VQXButnD/W9EXi4JhCzBBgHqL+oYObvdF2FGjsmIkJDBO5TNn3E60qlOcUCtuByi+ioG3ph9Iy1E9w==
 
 set-cookie-parser@^2.6.0:
   version "2.7.2"
@@ -4854,6 +5138,15 @@ slice-ansi@^4.0.0:
     ansi-styles "^4.0.0"
     astral-regex "^2.0.0"
     is-fullwidth-code-point "^3.0.0"
+
+solid-js@2.0.6:
+  version "2.0.6"
+  resolved "https://registry.yarnpkg.com/solid-js/-/solid-js-2.0.6.tgz#8f214324b5860a00b15bf9c1a82cf52b82235ecd"
+  integrity sha512-DhF2/EuNONgW5WLzfqnNC6mdCD5ubSjBZjnj1SW5/8U+B+pPRL6jg6pv82uJHRjtyOT05otgF1vzai9SHk6Lxg==
+  dependencies:
+    "@solidjs/signals" "^2.0.6"
+    seroval "^1.8.0"
+    seroval-plugins "^1.8.0"
 
 sonic-boom@^4.0.1:
   version "4.2.1"
@@ -5174,7 +5467,7 @@ unplugin@^3.3.0:
     picomatch "^4.0.7"
     webpack-virtual-modules "^0.6.2"
 
-unplugin@^3.4.0:
+unplugin@^3.4.0, unplugin@^3.5.0:
   version "3.8.0"
   resolved "https://registry.yarnpkg.com/unplugin/-/unplugin-3.8.0.tgz#80592629f620143b2db1430c026ccbd27818c879"
   integrity sha512-41GuRch/ihay31XndI1aSC1hvZm8a2JcqlWrC+YJjwIDSbnjALsSlii0uKJ9p0SIUjrlz1yZkZMaZ3dyiId3tg==

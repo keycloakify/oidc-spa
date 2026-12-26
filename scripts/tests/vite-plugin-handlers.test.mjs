@@ -132,21 +132,28 @@ function pluginContext(name) {
     return { context, watched, emitted };
 }
 
-for (const command of ["serve", "build"]) {
-    test(`TanStack Start handlers: ${command} preserves client and server entry behavior`, async t => {
+for (const [command, framework] of [
+    ["serve", "react"],
+    ["build", "react"],
+    ["serve", "solid"],
+    ["build", "solid"]
+]) {
+    test(`TanStack Start handlers (${framework}): ${command} preserves client and server entry behavior`, async t => {
         const f = await fixture(t);
         const plugin = oidcSpa();
         callHook(plugin, "configResolved", undefined, {
             ...f.config,
             command,
-            plugins: [{ name: "tanstack-react-start:config" }]
+            plugins: [{ name: `tanstack-${framework}-start:config` }]
         });
         for (const name of ["client", "ssr"]) {
             const { context, watched, emitted } = pluginContext(name);
             const server = await callHook(plugin, "load", context, f.server);
             assert(
                 server.includes(
-                    'import { withOidcSpaServerEntry } from "oidc-spa/tanstack-start/server-entry";'
+                    `import { withOidcSpaServerEntry } from "oidc-spa/${
+                        framework === "react" ? "tanstack-start" : "tanstack-start-solid"
+                    }/server-entry";`
                 )
             );
             assert.equal(

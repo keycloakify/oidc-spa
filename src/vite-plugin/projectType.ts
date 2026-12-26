@@ -1,9 +1,19 @@
 export type ProjectType = "tanstack-start" | "react-router-framework" | "nuxt" | "other";
 
+export type TanstackStartFramework = "react" | "solid";
+
+/** Only meaningful when the project type is "tanstack-start". */
+export function getTanstackStartFramework(params: { pluginNames: string[] }): TanstackStartFramework {
+    return params.pluginNames.includes("tanstack-solid-start:config") ? "solid" : "react";
+}
+
 export function getProjectType(params: { pluginNames: string[] }) {
     const pluginNames = new Set(params.pluginNames);
 
-    if (pluginNames.has("tanstack-react-start:config")) {
+    if (
+        pluginNames.has("tanstack-react-start:config") ||
+        pluginNames.has("tanstack-solid-start:config")
+    ) {
         return "tanstack-start";
     }
 
