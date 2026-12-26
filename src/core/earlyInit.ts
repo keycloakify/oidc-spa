@@ -167,14 +167,21 @@ function oidcEarlyInit_nonMemoized(params: ParamsOfEarlyInit) {
                 return (evtIframeAuthResponse ??= createEvt());
             },
             getRedirectAuthResponse: () => {
-                return redirectAuthResponse === undefined
-                    ? { authResponse: undefined }
-                    : {
-                          authResponse: redirectAuthResponse,
-                          clearAuthResponse: () => {
-                              redirectAuthResponse = undefined;
-                          }
-                      };
+                if (redirectAuthResponse === undefined) {
+                    return { authResponse: undefined };
+                }
+                const { authResponse, expirationTime } = redirectAuthResponse;
+
+                const clearAuthResponse = () => {
+                    redirectAuthResponse = undefined;
+                };
+
+                if (expirationTime !== undefined && expirationTime < Date.now()) {
+                    clearAuthResponse();
+                    return { authResponse: undefined };
+                }
+
+                return { authResponse, clearAuthResponse };
             },
             enableRoutingCookie
         };
@@ -191,7 +198,9 @@ function oidcEarlyInit_nonMemoized(params: ParamsOfEarlyInit) {
     return { shouldLoadApp };
 }
 
-let redirectAuthResponse: AuthResponse | undefined = undefined;
+let redirectAuthResponse:
+    | { authResponse: AuthResponse; expirationTime: number | undefined }
+    | undefined = undefined;
 
 function handleOidcCallback(): { shouldLoadApp: boolean } {
     const originalLocationHref_obj = new URL(window.location.href);
@@ -493,7 +502,11 @@ function handleOidcCallback(): { shouldLoadApp: boolean } {
             );
             return { shouldLoadApp: false };
         case "redirect": {
-            redirectAuthResponse = authResponse;
+            redirectAuthResponse = {
+                authResponse,
+                expirationTime: authResponse["code"] === undefined ? undefined : Date.now() + 30_000
+            };
+
             const { rootRelativeReturnToUrl } = stateData;
 
             setRootRelativeOriginalLocationHref_earlyInit({
