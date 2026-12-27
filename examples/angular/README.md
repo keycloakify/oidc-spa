@@ -51,13 +51,13 @@ The OIDC client must allow <http://app.localhost:3000> as an application origin 
 - `src/main.earlyInit.ts` calls `oidcEarlyInit()` with browser runtime freezing and DPoP enabled,
   then dynamically imports `src/main.ts` to bootstrap Angular.
 - `src/app/oidc.ts` defines `User_client` with `withUser()`, configures the OIDC client with
-  `withRuntimeConfigs()` and exports the Angular utilities and the `REQUIRE_ACCESS_TOKEN` context token.
+  `withRuntimeConfigs()` and exports the Angular utilities.
   Components read the profile through the `user()` signal returned by `injectOidc()`.
 - `src/app/components/app-header/app-header.ts` keeps navigation visible during initialization. Once
   `isOidcReady` is true, it uses `isUserLoggedIn` to choose between the profile and logout controls
   or login and registration.
 - `src/app/app.config.ts` registers `provideOidc()` and `createOidcInterceptor()`. The interceptor
-  attaches an access token only when a request sets `REQUIRE_ACCESS_TOKEN`.
+  attaches a token when one is available and the request URL starts with `/api/todos`.
 - `enforceLoginGuard` throws the original `OidcInitializationError` when authentication cannot be
   initialized. `withNavigationErrorHandler()` in `src/app/app.config.ts` displays an alert with
   the error message and redirects home. Other navigation errors retain Angular's normal handling.
@@ -71,11 +71,8 @@ The OIDC client must allow <http://app.localhost:3000> as an application origin 
   At logout, its `returnToUrl` callback saves the current URL in the `return_url` query
   parameter of `/inactivity-logout`. The resume link returns to that URL, where the
   shared guard starts sign-in when needed.
-- `src/app/services/todo.service.ts` uses `HttpClient` with
-  `context: new HttpContext().set(REQUIRE_ACCESS_TOKEN, true)` on each protected request. The
-  interceptor attaches a current access token when one is available. The API still handles
-  authorization and returns its own HTTP response. Early initialization handles DPoP when supported
-  by the provider.
+- `src/app/services/todo.service.ts` uses plain `HttpClient` calls. The API handles authorization
+  and returns its own HTTP response. Early initialization handles DPoP when supported by the provider.
 
 In `src/app/oidc.ts`, pass a configuration object or a synchronous or asynchronous getter to
 `withRuntimeConfigs()`. For fixed settings, you can pass the object directly.
@@ -94,13 +91,19 @@ export const { provideOidc, injectOidc } = oidcSpa
 Register `provideOidc()` in `app.config.ts`. Angular runs the getter in the application's injection
 context at startup, so you can call `inject()` before the first `await`.
 
-This example injects `HttpClient` to fetch public settings from `/api/oidc-client-env`.
-That lets you switch providers without rebuilding the frontend. The request leaves
-`REQUIRE_ACCESS_TOKEN` unset so it can complete before authentication is initialized.
+This example injects `HttpClient` to fetch public settings from `/api/env/oidc-client`.
+That lets you switch providers without rebuilding the frontend. The interceptor must let this
+request through immediately because OIDC initialization depends on the response.
+
+```ts
+createOidcInterceptor({
+  shouldInjectAccessToken: (req) => req.url.startsWith('/api/todos'),
+});
+```
 
 ### Express companion
 
-- `server/handlers/index.ts` dispatches standard Web requests to the Express Fetch handler.
+- `server/handlers/index.ts` dispatches standard Web requests to the matching API handler.
   `server/index.ts` starts it with srvx; `api/index-vercel.ts` exports a `{ fetch }` object
   for Vercel without starting a server.
 - `server/oidc.ts` configures token validation independently through `.withRuntimeConfigs()`.
@@ -185,7 +188,7 @@ imports use `.js` extensions, which TypeScript resolves to `.ts` sources and Nod
 compiled JavaScript. Vercel manages the HTTP server and does not run `npm start` or use
 `dist/server/index.mjs`.
 
-Unlike the Vite examples, Angular fetches its public OIDC settings from `/api/oidc-client-env` at
+Unlike the Vite examples, Angular fetches its public OIDC settings from `/api/env/oidc-client` at
 runtime. Provider settings are not embedded in the static frontend. Vercel environment changes or
 changes to the packaged `.env` require a new deployment, but no Angular source changes.
 
@@ -197,22 +200,20 @@ See the [oidc-spa documentation](https://docs.oidc-spa.dev/) for more details.
 
 ## Server organization
 
-Each handler exposes `fetch(request)`, returning a standard Web `Response`:
+Each API handler declares its own `BASE_PATH` and exposes its Express app through
+`toFetchHandler` from `srvx/node`. `server/handlers/index.ts` routes requests by path.
 
-- `server/handlers/todos.ts` handles `/api/*` with Express, using
-  `toFetchHandler` from `srvx/node` to expose a Fetch handler.
-- `server/handlers/serve-client.ts` uses `staticMiddleware` from `srvx/static` to
-  serve `dist/client`, with the cache policy and SPA fallback for self hosting.
+- `server/handlers/env.ts` serves public OIDC settings at `/api/env/oidc-client`.
+- `server/handlers/todos.ts` handles the protected routes under `/api/todos`.
 
-`server/handlers/index.ts` dispatches requests to the matching API handler.
-When `doServeClient` is enabled, unmatched requests go to `serve-client`; otherwise
-they return 404.
+When `doServeClient` is enabled, `server/handlers/serve-client.ts` serves requests outside
+`/api/` from `dist/client` with an SPA fallback. Otherwise these requests return 404.
 
 `server/index.ts` loads `.env` and starts the shared Fetch handler with `serve`
 from `srvx`. With `--api-only` it listens on port 3001 and leaves frontend serving to Angular CLI.
 Otherwise it serves the API and built frontend on port 3000.
 
-`api/index-vercel.ts` exports a `{ fetch }` object using the same Express handler with
+`api/index-vercel.ts` exports a `{ fetch }` object using the same API handlers with
 `doServeClient: false`. Vercel manages incoming requests and serves the frontend
 from its static CDN. This entry point does not start the standalone Node server.
 

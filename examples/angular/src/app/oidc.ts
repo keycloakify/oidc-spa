@@ -1,5 +1,5 @@
 import { inject } from '@angular/core';
-import { HttpClient, HttpContextToken } from '@angular/common/http';
+import { HttpClient } from '@angular/common/http';
 import { oidcSpa, type RuntimeConfigs } from 'oidc-spa/angular';
 import { decodeJwt } from 'oidc-spa/decode-jwt';
 import { firstValueFrom } from 'rxjs';
@@ -53,7 +53,7 @@ export const {
   .withRuntimeConfigs(async (): Promise<RuntimeConfigs> => {
     const http = inject(HttpClient);
 
-    const env = await firstValueFrom(http.get<Record<string, string>>('/api/oidc-client-env'));
+    const env = await firstValueFrom(http.get<Record<string, string>>('/api/env/oidc-client'));
     switch (env['OIDC_PROVIDER']) {
       case 'mock':
         return {
@@ -100,9 +100,6 @@ export const {
     }
   })
   .createUtils();
-
-// Requests explicitly opt in to authentication; public requests carry no access token.
-export const REQUIRE_ACCESS_TOKEN = new HttpContextToken<boolean>(() => false);
 
 // Pass the app’s language and theme preferences to the Keycloak login pages.
 const kcThemeParams = () => ({

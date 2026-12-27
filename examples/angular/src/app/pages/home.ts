@@ -67,7 +67,7 @@ import { RouterLink } from '@angular/router';
               When Angular starts the app, <code>provideOidc()</code> runs the getter in the
               application's injection context. This example calls
               <code>inject(HttpClient)</code> before the first <code>await</code> to fetch public
-              settings from <code>/api/oidc-client-env</code>. You can also use Angular environment
+              settings from <code>/api/env/oidc-client</code>. You can also use Angular environment
               files or an existing configuration service.
             </p>
             <p>
@@ -101,25 +101,26 @@ import { RouterLink } from '@angular/router';
               alert with the error message and redirects home.
             </p>
             <p>
-              In
-              <a [href]="sourceUrl + '/src/app/services/todo.service.ts'"
-                ><code>todo.service.ts</code></a
-              >, requests explicitly opt in to access token injection using
-              <code>REQUIRE_ACCESS_TOKEN</code>:
+              In <a [href]="sourceUrl + '/src/app/app.config.ts'"><code>app.config.ts</code></a
+              >, the interceptor attaches an access token to requests for the todo API when one is
+              available.
             </p>
-            <pre><code [textContent]="requestExample"></code></pre>
+            <pre><code [textContent]="interceptorExample"></code></pre>
             <p>
-              <code>createOidcInterceptor()</code> reads this context token and attaches a current
-              access token when one is available. The API handles authorization and returns its own
-              HTTP response. Public requests, including the runtime configuration request, carry no
-              access token.
+              <a [href]="sourceUrl + '/src/app/services/todo.service.ts'"
+                ><code>TodoService</code></a
+              >
+              uses plain <code>HttpClient</code> calls. The public request to
+              <code>/api/env/oidc-client</code> bypasses the interceptor's token lookup because
+              authentication needs those settings to initialize.
             </p>
           </li>
           <li>
             <h3>Assemble the server and choose an entry point</h3>
             <p>
-              <code>server/handlers/index.ts</code> dispatches standard Web requests to the Express
-              API. <code>todos.ts</code> uses srvx to expose a Fetch handler.
+              <code>server/handlers/index.ts</code> routes requests using each handler's
+              <code>BASE_PATH</code>. <code>env.ts</code> serves public OIDC settings and
+              <code>todos.ts</code> handles protected todo requests.
               <code>server/index.ts</code> starts the server with srvx, on port 3001 with
               <code>--api-only</code> or port 3000 with the built frontend. The static handler uses
               <code>srvx/static</code> for files and the SPA fallback.
@@ -187,10 +188,10 @@ export class Home {
     clientId: 'my-app',
   })
   .createUtils();`;
-  readonly requestExample = `this.http.get<TodoItem[]>('/api/todos', {
-  context: new HttpContext().set(REQUIRE_ACCESS_TOKEN, true),
+  readonly interceptorExample = `createOidcInterceptor({
+  shouldInjectAccessToken: (req) => req.url.startsWith('/api/todos'),
 });`;
-  readonly handlerExample = `api.get('/todos', async (req, res) => {
+  readonly handlerExample = `api.get('/', async (req, res) => {
   const user = await getUser_express(req, res);
   res.json(await getTodosStore().readTodos({ userId: user.id }));
 });`;

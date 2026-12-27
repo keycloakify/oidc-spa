@@ -8,7 +8,7 @@ import {
 } from '@angular/router';
 import { OidcInitializationError } from 'oidc-spa/angular';
 import { routes } from './app.routes';
-import { createOidcInterceptor, provideOidc, REQUIRE_ACCESS_TOKEN } from './oidc';
+import { createOidcInterceptor, provideOidc } from './oidc';
 
 export const appConfig: ApplicationConfig = {
   providers: [
@@ -28,7 +28,7 @@ export const appConfig: ApplicationConfig = {
     provideHttpClient(
       withInterceptors([
         createOidcInterceptor({
-          shouldInjectAccessToken: (req) => req.context.get(REQUIRE_ACCESS_TOKEN),
+          shouldInjectAccessToken: (req) => req.url.startsWith('/api/todos'),
         }),
       ])
     ),

@@ -1,3 +1,4 @@
+import env from './env.js';
 import todos from './todos.js';
 
 export default {
@@ -5,11 +6,15 @@ export default {
     const { doServeClient } = options;
     const pathname = new URL(request.url).pathname;
 
-    if (pathname.startsWith(`${todos.BASE_PATH}/`)) {
-      return todos.fetch(request);
+    for (const { fetch, BASE_PATH } of [env, todos]) {
+      if (pathname !== BASE_PATH && !pathname.startsWith(`${BASE_PATH}/`)) {
+        continue;
+      }
+
+      return fetch(request);
     }
 
-    if (doServeClient) {
+    if (doServeClient && !pathname.startsWith('/api/')) {
       const { default: serveClient } = await import('./serve-client.js');
       return serveClient.fetch(request);
     } else {
