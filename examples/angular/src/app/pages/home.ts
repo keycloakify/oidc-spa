@@ -67,8 +67,8 @@ import { RouterLink } from '@angular/router';
               When Angular starts the app, <code>provideOidc()</code> runs the getter in the
               application's injection context. This example calls
               <code>inject(HttpClient)</code> before the first <code>await</code> to fetch public
-              settings from <code>/api/express/oidc-client-env</code>. You can also use Angular
-              environment files or an existing configuration service.
+              settings from <code>/api/oidc-client-env</code>. You can also use Angular environment
+              files or an existing configuration service.
             </p>
             <p>
               Choose <code>OIDC_PROVIDER</code> in <code>.env</code>: Keycloak, Auth0, Microsoft
@@ -119,7 +119,7 @@ import { RouterLink } from '@angular/router';
             <h3>Assemble the server and choose an entry point</h3>
             <p>
               <code>server/handlers/index.ts</code> dispatches standard Web requests to the Express
-              API. <code>todos-express.ts</code> uses srvx to expose a Fetch handler.
+              API. <code>todos.ts</code> uses srvx to expose a Fetch handler.
               <code>server/index.ts</code> starts the server with srvx, on port 3001 with
               <code>--api-only</code> or port 3000 with the built frontend. The static handler uses
               <code>srvx/static</code> for files and the SPA fallback.
@@ -187,7 +187,7 @@ export class Home {
     clientId: 'my-app',
   })
   .createUtils();`;
-  readonly requestExample = `this.http.get<TodoItem[]>('/api/express/todos', {
+  readonly requestExample = `this.http.get<TodoItem[]>('/api/todos', {
   context: new HttpContext().set(REQUIRE_ACCESS_TOKEN, true),
 });`;
   readonly handlerExample = `api.get('/todos', async (req, res) => {

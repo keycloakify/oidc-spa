@@ -94,7 +94,7 @@ export const { provideOidc, injectOidc } = oidcSpa
 Register `provideOidc()` in `app.config.ts`. Angular runs the getter in the application's injection
 context at startup, so you can call `inject()` before the first `await`.
 
-This example injects `HttpClient` to fetch public settings from `/api/express/oidc-client-env`.
+This example injects `HttpClient` to fetch public settings from `/api/oidc-client-env`.
 That lets you switch providers without rebuilding the frontend. The request leaves
 `REQUIRE_ACCESS_TOKEN` unset so it can complete before authentication is initialized.
 
@@ -108,7 +108,7 @@ That lets you switch providers without rebuilding the frontend. The request leav
   validate the request, then `getUser_express(req, res)` maps the claims to `User_server`: `id` and `isAdmin`.
   An optional `roles` array containing `admin` grants admin access. Introspection credentials stay
   on the server.
-- `server/handlers/todos-express.ts` authenticates personal todo requests and independently authorizes both admin
+- `server/handlers/todos.ts` authenticates personal todo requests and independently authorizes both admin
   endpoints. Authentication failures preserve oidc-spa's suggested HTTP status. Browser guards and
   navigation flags do not grant API access.
 
@@ -118,12 +118,12 @@ does not require adopting `oidc-spa/server`.
 
 The API has four protected operations:
 
-| Method | Path                                 | Access                                             |
-| ------ | ------------------------------------ | -------------------------------------------------- |
-| GET    | `/api/express/todos`                 | Read the authenticated user's todos                |
-| POST   | `/api/express/todos`                 | Add a todo with JSON `{ "name": "Get groceries" }` |
-| GET    | `/api/express/todos/all`             | Admin: list all todos grouped by user ID           |
-| DELETE | `/api/express/todos/:userId/:todoId` | Admin: delete a user's todo                        |
+| Method | Path                         | Access                                             |
+| ------ | ---------------------------- | -------------------------------------------------- |
+| GET    | `/api/todos`                 | Read the authenticated user's todos                |
+| POST   | `/api/todos`                 | Add a todo with JSON `{ "name": "Get groceries" }` |
+| GET    | `/api/todos/all`             | Admin: list all todos grouped by user ID           |
+| DELETE | `/api/todos/:userId/:todoId` | Admin: delete a user's todo                        |
 
 `server/data/todos` is copied unchanged from the TanStack Start example. It stores ignored
 `todos_*.json` files locally, or uses Upstash Redis when both `KV_REST_API_URL` and `KV_REST_API_TOKEN`
@@ -155,7 +155,7 @@ The standalone server and Vercel use these cache policies for matched APIs and s
 
 | Request                                         | Response                                           | Cache-Control                         |
 | ----------------------------------------------- | -------------------------------------------------- | ------------------------------------- |
-| `/api/express/*`, all HTTP methods              | Shared Express API, including public OIDC settings | `no-store`                            |
+| `/api/*`, all HTTP methods                      | Shared Express API, including public OIDC settings | `no-store`                            |
 | Hashed JS/CSS bundles and `/assets/*`, GET/HEAD | Static build files                                 | `public, max-age=31536000, immutable` |
 | Other static files and page URLs, GET/HEAD      | Static file or SPA `index.html` fallback           | `no-cache`                            |
 
@@ -185,7 +185,7 @@ imports use `.js` extensions, which TypeScript resolves to `.ts` sources and Nod
 compiled JavaScript. Vercel manages the HTTP server and does not run `npm start` or use
 `dist/server/index.mjs`.
 
-Unlike the Vite examples, Angular fetches its public OIDC settings from `/api/express/oidc-client-env` at
+Unlike the Vite examples, Angular fetches its public OIDC settings from `/api/oidc-client-env` at
 runtime. Provider settings are not embedded in the static frontend. Vercel environment changes or
 changes to the packaged `.env` require a new deployment, but no Angular source changes.
 
@@ -199,7 +199,7 @@ See the [oidc-spa documentation](https://docs.oidc-spa.dev/) for more details.
 
 Each handler exposes `fetch(request)`, returning a standard Web `Response`:
 
-- `server/handlers/todos-express.ts` handles `/api/express/*` with Express, using
+- `server/handlers/todos.ts` handles `/api/*` with Express, using
   `toFetchHandler` from `srvx/node` to expose a Fetch handler.
 - `server/handlers/serve-client.ts` uses `staticMiddleware` from `srvx/static` to
   serve `dist/client`, with the cache policy and SPA fallback for self hosting.

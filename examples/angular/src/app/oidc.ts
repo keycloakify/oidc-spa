@@ -53,9 +53,7 @@ export const {
   .withRuntimeConfigs(async (): Promise<RuntimeConfigs> => {
     const http = inject(HttpClient);
 
-    const env = await firstValueFrom(
-      http.get<Record<string, string>>('/api/express/oidc-client-env')
-    );
+    const env = await firstValueFrom(http.get<Record<string, string>>('/api/oidc-client-env'));
     switch (env['OIDC_PROVIDER']) {
       case 'mock':
         return {

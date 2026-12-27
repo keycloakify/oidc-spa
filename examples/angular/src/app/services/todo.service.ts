@@ -11,27 +11,27 @@ export class TodoService {
   private readonly http = inject(HttpClient);
 
   getTodos() {
-    return this.http.get<TodoItem[]>('/api/express/todos', {
+    return this.http.get<TodoItem[]>('/api/todos', {
       context: new HttpContext().set(REQUIRE_ACCESS_TOKEN, true),
     });
   }
 
   addTodo(name: string) {
     return this.http.post<TodoItem>(
-      '/api/express/todos',
+      '/api/todos',
       { name },
       { context: new HttpContext().set(REQUIRE_ACCESS_TOKEN, true) }
     );
   }
 
   getAllTodos() {
-    return this.http.get<UserTodos[]>('/api/express/todos/all', {
+    return this.http.get<UserTodos[]>('/api/todos/all', {
       context: new HttpContext().set(REQUIRE_ACCESS_TOKEN, true),
     });
   }
 
   deleteTodo(userId: string, todoId: number) {
-    return this.http.delete<void>(`/api/express/todos/${encodeURIComponent(userId)}/${todoId}`, {
+    return this.http.delete<void>(`/api/todos/${encodeURIComponent(userId)}/${todoId}`, {
       context: new HttpContext().set(REQUIRE_ACCESS_TOKEN, true),
     });
   }
