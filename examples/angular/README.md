@@ -50,9 +50,9 @@ The OIDC client must allow <http://app.localhost:3000> as an application origin 
 
 - `src/main.earlyInit.ts` calls `oidcEarlyInit()` with browser runtime freezing and DPoP enabled,
   then dynamically imports `src/main.ts` to bootstrap Angular.
-- `src/app/oidc.ts` defines `User_client` with `withUser()`, exports the Angular utilities and
-  declares the `REQUIRE_ACCESS_TOKEN` context token. Components read the profile through the
-  `user()` signal returned by `injectOidc()`.
+- `src/app/oidc.ts` defines `User_client` with `withUser()`, configures the OIDC client with
+  `withRuntimeConfigs()` and exports the Angular utilities and the `REQUIRE_ACCESS_TOKEN` context token.
+  Components read the profile through the `user()` signal returned by `injectOidc()`.
 - `src/app/components/app-header/app-header.ts` keeps navigation visible during initialization. Once
   `isOidcReady` is true, it uses `isUserLoggedIn` to choose between the profile and logout controls
   or login and registration.
@@ -77,23 +77,26 @@ The OIDC client must allow <http://app.localhost:3000> as an application origin 
   authorization and returns its own HTTP response. Early initialization handles DPoP when supported
   by the provider.
 
-`provideOidc()` accepts a configuration object, a synchronous getter, or an asynchronous getter.
-For example, the configuration can be supplied directly:
+In `src/app/oidc.ts`, pass a configuration object or a synchronous or asynchronous getter to
+`withRuntimeConfigs()`. For fixed settings, you can pass the object directly.
 
 ```ts
-provideOidc({
-  mode: 'real',
-  issuerUri: 'https://auth.example.com',
-  clientId: 'my-app',
-});
+export const { provideOidc, injectOidc } = oidcSpa
+  .withUser(createUser)
+  .withRuntimeConfigs({
+    mode: 'real',
+    issuerUri: 'https://auth.example.com',
+    clientId: 'my-app',
+  })
+  .createUtils();
 ```
 
-Use whichever configuration source suits your application: constants, Angular environment files,
-or an existing configuration service. In this example, an async getter fetches public settings from
-`/api/express/oidc-client-env` and builds the OIDC configuration in Angular. That endpoint is a convenience
-for switching providers without rebuilding the frontend. Its response is an allowlist of public
-environment values, rather than an oidc-spa configuration object. The request does not set
-`REQUIRE_ACCESS_TOKEN`, so it can run before authentication is initialized.
+Register `provideOidc()` in `app.config.ts`. Angular runs the getter in the application's injection
+context at startup, so you can call `inject()` before the first `await`.
+
+This example injects `HttpClient` to fetch public settings from `/api/express/oidc-client-env`.
+That lets you switch providers without rebuilding the frontend. The request leaves
+`REQUIRE_ACCESS_TOKEN` unset so it can complete before authentication is initialized.
 
 ### Express companion
 

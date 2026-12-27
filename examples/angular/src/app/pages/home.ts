@@ -57,18 +57,18 @@ import { RouterLink } from '@angular/router';
           <li>
             <h3>Configure browser authentication</h3>
             <p>
-              <code>provideOidc()</code> accepts a configuration object or a synchronous or
-              asynchronous getter. You can use constants, Angular environment files, or your own
-              configuration service. A direct configuration looks like this:
+              In <a [href]="sourceUrl + '/src/app/oidc.ts'"><code>oidc.ts</code></a
+              >, pass a configuration object or a synchronous or asynchronous getter to
+              <code>withRuntimeConfigs()</code>. For fixed settings, you can pass the object
+              directly.
             </p>
             <pre><code [textContent]="configurationExample"></code></pre>
             <p>
-              This example uses an async getter in
-              <a [href]="sourceUrl + '/src/app/app.config.ts'"><code>app.config.ts</code></a
-              >. It fetches public environment values from
-              <code>/api/express/oidc-client-env</code> and builds the browser configuration in
-              Angular. This endpoint is a convenience for this demo; your API does not need to
-              provide one.
+              When Angular starts the app, <code>provideOidc()</code> runs the getter in the
+              application's injection context. This example calls
+              <code>inject(HttpClient)</code> before the first <code>await</code> to fetch public
+              settings from <code>/api/express/oidc-client-env</code>. You can also use Angular
+              environment files or an existing configuration service.
             </p>
             <p>
               Choose <code>OIDC_PROVIDER</code> in <code>.env</code>: Keycloak, Auth0, Microsoft
@@ -179,11 +179,14 @@ import { RouterLink } from '@angular/router';
 })
 export class Home {
   readonly sourceUrl = 'https://github.com/keycloakify/oidc-spa/blob/main/examples/angular';
-  readonly configurationExample = `provideOidc({
-  mode: 'real',
-  issuerUri: 'https://auth.example.com',
-  clientId: 'my-app',
-});`;
+  readonly configurationExample = `export const { provideOidc, injectOidc } = oidcSpa
+  .withUser(createUser)
+  .withRuntimeConfigs({
+    mode: 'real',
+    issuerUri: 'https://auth.example.com',
+    clientId: 'my-app',
+  })
+  .createUtils();`;
   readonly requestExample = `this.http.get<TodoItem[]>('/api/express/todos', {
   context: new HttpContext().set(REQUIRE_ACCESS_TOKEN, true),
 });`;

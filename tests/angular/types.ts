@@ -43,7 +43,8 @@ const createUser: CreateClientUser<User> = ({ isMock, idTokenClaims, user_curren
     return { displayName: "Alice" };
 };
 const base = oidcSpa.withUser(createUser);
-const { injectOidc, injectAutoLogout, getOidc, provideOidc } = base.createUtils();
+const utils = base.withRuntimeConfigs({ mode: "mock" }).createUtils();
+const { injectOidc, injectAutoLogout, getOidc, provideOidc } = utils;
 
 // Never invoked: verify consumer narrowing and the public API at compile time.
 export async function checkTypes() {
@@ -108,32 +109,35 @@ export async function checkTypes() {
     imperativeLoggedIn.subscribeToTokenRotation;
     // @ts-expect-error claims are exposed through getTokens()
     imperativeLoggedIn.getDecodedIdToken();
-    const utils = base.createUtils();
     utils.enforceLoginGuard satisfies CanActivateFn;
     utils.enforceLoginGuard satisfies CanActivateChildFn;
     // @ts-expect-error Angular supplies the target router state to both guards.
     utils.enforceLoginGuard({} as Parameters<typeof utils.enforceLoginGuard>[0]);
     // @ts-expect-error initialization errors are available on injectOidc()
-    base.createUtils().injectOidcInitializationError;
+    utils.injectOidcInitializationError;
     assert<Equals<typeof utils.injectOidc, InjectOidc<User>>>();
     assert<Equals<typeof utils.getOidc, GetOidc<User>>>();
 
+    provideOidc();
+    // @ts-expect-error configuration belongs on the builder
     provideOidc({ mode: "mock" });
-    provideOidc({
+    base.withRuntimeConfigs({
         mode: "mock",
         isUserInitiallyLoggedIn: false,
         idTokenClaims_mock: { iss: "", sub: "", aud: "", exp: 1, iat: 1, name: "Alice" }
     });
-    provideOidc(async () => ({
+    base.withRuntimeConfigs(async () => ({
         mode: "real",
         issuerUri: "",
         clientId: "",
         sessionRestorationMethod: "foreground redirect"
     }));
     // @ts-expect-error the discriminant is now mode
-    provideOidc({ implementation: "mock" });
-    // @ts-expect-error runtime configs are provided by Angular, not the builder
-    base.withRuntimeConfigs({ mode: "mock" });
+    base.withRuntimeConfigs({ implementation: "mock" });
+    // @ts-expect-error runtime configs are required before creating utilities
+    base.createUtils();
+    // @ts-expect-error a user factory must be provided first
+    oidcSpa.withRuntimeConfigs({ mode: "mock" });
     // @ts-expect-error a user factory is required, as in React
     oidcSpa.createUtils();
     // @ts-expect-error withUser takes a factory directly
@@ -145,5 +149,5 @@ export async function checkTypes() {
     // @ts-expect-error auto-login mode has been removed
     base.withAutoLogin();
     // @ts-expect-error user mocking is handled inside the factory
-    provideOidc({ mode: "mock", user_mock: { displayName: "Alice" } });
+    base.withRuntimeConfigs({ mode: "mock", user_mock: { displayName: "Alice" } });
 }

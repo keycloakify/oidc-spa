@@ -12,7 +12,6 @@ import type {
     AutoLogoutState
 } from "../core";
 import type { MaybeAsync } from "../tools/MaybeAsync";
-import type { OptionallyAsyncGetterOrDirectValue } from "../tools/GetterOrDirectValue";
 import { assert, type Equals } from "../tools/tsafe/assert";
 
 export type { IdTokenClaims, OidcProviderMetadata, OidcUserInfo, OidcTokens, Oidc, AutoLogoutState };
@@ -140,9 +139,7 @@ export namespace RuntimeConfigs {
 }
 
 export type OidcSpaUtils<User> = {
-    provideOidc: (
-        getRuntimeConfigsOrRuntimeConfigs: OptionallyAsyncGetterOrDirectValue<void, RuntimeConfigs>
-    ) => EnvironmentProviders;
+    provideOidc: () => EnvironmentProviders;
     /** Read isOidcReady before accessing ready-only properties; this state can be read during SSR. */
     injectOidc: InjectOidc<User>;
     /** Inject once in the component that displays the inactivity warning. */

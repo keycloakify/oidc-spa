@@ -45,10 +45,27 @@ import { getHomeUrlAndValidRedirectUri } from "../core/earlyInit_homeUrlAndValid
 
 const wasServerRendered = makeStateKey<boolean>("oidc-spa:angular:server-rendered");
 
-export function createUtils<User>(params: { createUser: CreateClientUser<User> }): OidcSpaUtils<User> {
-    const { createUser } = params;
+export function createUtils<User>(params: {
+    createClientUser: CreateClientUser<User>;
+    getRuntimeConfigsOrRuntimeConfigs: OptionallyAsyncGetterOrDirectValue<void, RuntimeConfigs>;
+}): OidcSpaUtils<User> {
+    const getRuntimeConfigs = (() => {
+        const { getRuntimeConfigsOrRuntimeConfigs } = params;
 
-    // Provider configuration stays in Angular's injection context. Imperative access belongs
+        if (typeof getRuntimeConfigsOrRuntimeConfigs === "function") {
+            const getRuntimeConfigs = getRuntimeConfigsOrRuntimeConfigs;
+
+            return getRuntimeConfigs;
+        } else {
+            const runtimeConfigs = getRuntimeConfigsOrRuntimeConfigs;
+
+            return () => runtimeConfigs;
+        }
+    })();
+
+    const { createClientUser } = params;
+
+    // Runtime configs are resolved in Angular's injection context. Imperative access belongs
     // to one active browser app; SSR requests each get an independent, pending runtime.
     let dRuntime = new Deferred<Runtime>();
     let activeRuntime: Runtime | undefined;
@@ -166,12 +183,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
         const { initialize } = (() => {
             let hasStarted = false;
 
-            function initialize(
-                getRuntimeConfigsOrRuntimeConfigs: OptionallyAsyncGetterOrDirectValue<
-                    void,
-                    RuntimeConfigs
-                >
-            ): void {
+            function initialize(): void {
                 if (hasStarted) return;
                 hasStarted = true;
 
@@ -180,9 +192,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
 
                     isRunningGetRuntimeConfigs = true;
                     try {
-                        runtimeConfigs = await (typeof getRuntimeConfigsOrRuntimeConfigs === "function"
-                            ? runInInjectionContext(injector, getRuntimeConfigsOrRuntimeConfigs)
-                            : getRuntimeConfigsOrRuntimeConfigs);
+                        runtimeConfigs = await runInInjectionContext(injector, getRuntimeConfigs);
                     } catch (error) {
                         dClientCtx.resolve({
                             doWeHaveOidcInstance: false,
@@ -211,7 +221,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                                 const oidc = await createMockOidc<User>({
                                     createUser_mock: params =>
                                         runInInjectionContext(injector, () =>
-                                            createUser({
+                                            createClientUser({
                                                 isMock: true,
                                                 ...params
                                             })
@@ -270,7 +280,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                                         disableDPoP: runtimeConfigs.disableDPoP,
                                         createUser: params =>
                                             runInInjectionContext(injector, () =>
-                                                createUser({
+                                                createClientUser({
                                                     isMock: false,
                                                     ...params
                                                 })
@@ -604,9 +614,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
     type Runtime = ReturnType<typeof createRuntime>;
     const runtimeToken = new InjectionToken<Runtime>("oidc-spa runtime");
 
-    function provideOidc(
-        getRuntimeConfigsOrRuntimeConfigs: OptionallyAsyncGetterOrDirectValue<void, RuntimeConfigs>
-    ) {
+    function provideOidc() {
         return makeEnvironmentProviders([
             { provide: runtimeToken, useFactory: createRuntime },
             {
@@ -634,7 +642,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                         dRuntime = new Deferred<Runtime>();
                     });
                 }
-                runtime.initialize(getRuntimeConfigsOrRuntimeConfigs);
+                runtime.initialize();
             })
         ]);
     }
@@ -732,7 +740,7 @@ export function createUtils<User>(params: { createUser: CreateClientUser<User> }
                         if (!runtime.isRunningGetRuntimeConfigs) return;
                         console.warn(
                             `oidc-spa: Probable deadlock: ${req.method} ${req.urlWithParams} is waiting for authentication ` +
-                                "while provideOidc's configuration is loading. Requests used to load that configuration " +
+                                "while the runtime configuration is loading. Requests used to load that configuration " +
                                 "must return false from shouldInjectAccessToken before reading authentication state."
                         );
                     }, 4_000);

@@ -59,7 +59,10 @@ import { setRootRelativeOriginalLocationHref_earlyInit } from "../../src/core/ea
 import { resetCore } from "./core";
 
 if (workerData?.ssr) {
-    const utils = oidcSpa.withUser(() => undefined).createUtils();
+    const utils = oidcSpa
+        .withUser(() => undefined)
+        .withRuntimeConfigs({ mode: "mock" })
+        .createUtils();
     await assert.rejects(utils.getOidc(), /can't be used on the server/);
     process.exit(0);
 }
@@ -148,8 +151,8 @@ if (workerData?.failureStage) {
             return oidc;
         };
     }
-    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
-    const { injector } = app([utils.provideOidc(params)]);
+    const utils = oidcSpa.withUser(anonymousFactory).withRuntimeConfigs(params).createUtils();
+    const { injector } = app([utils.provideOidc()]);
     runInInjectionContext(injector, () => utils.injectAutoLogout());
     core.ready.resolve();
     await tick();
@@ -183,7 +186,11 @@ test(`injectable user lifecycle with authenticated HttpClient`, { timeout: 3000 
             return { displayName: `${user.displayName} ${suffix}` };
         }
     );
-    const utils = base.createUtils();
+    const utils = base
+        .withRuntimeConfigs(() =>
+            firstValueFrom(inject(HttpClient).get<typeof params>("/oidc-config.json"))
+        )
+        .createUtils();
     const { injector, initialization } = app([
         provideHttpClient(
             withInterceptors([
@@ -193,9 +200,7 @@ test(`injectable user lifecycle with authenticated HttpClient`, { timeout: 3000 
             ])
         ),
         provideHttpClientTesting(),
-        utils.provideOidc(() =>
-            firstValueFrom(inject(HttpClient).get<typeof params>("/oidc-config.json"))
-        )
+        utils.provideOidc()
     ]);
     const http = injector.get(HttpTestingController);
     const oidc = runInInjectionContext(injector, () => utils.injectOidc());
@@ -267,8 +272,8 @@ test(`injectable user lifecycle with authenticated HttpClient`, { timeout: 3000 
 
 test("injectAutoLogout subscribes for the lifetime of the calling injector", async () => {
     const core = resetCore();
-    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
-    const { injector } = app([utils.provideOidc(params)]);
+    const utils = oidcSpa.withUser(anonymousFactory).withRuntimeConfigs(params).createUtils();
+    const { injector } = app([utils.provideOidc()]);
     const overlay = createEnvironmentInjector([], injector);
     const options = { warnUserSecondsBeforeAutoLogout: 12, returnToUrl: () => "/expired" };
     const autoLogoutState = runInInjectionContext(overlay, () => utils.injectAutoLogout(options));
@@ -293,8 +298,8 @@ test("injectAutoLogout subscribes for the lifetime of the calling injector", asy
 
 test("destroying the overlay before initialization skips auto-logout setup", async () => {
     const core = resetCore();
-    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
-    const { injector } = app([utils.provideOidc(params)]);
+    const utils = oidcSpa.withUser(anonymousFactory).withRuntimeConfigs(params).createUtils();
+    const { injector } = app([utils.provideOidc()]);
     const overlay = createEnvironmentInjector([], injector);
     runInInjectionContext(overlay, () => utils.injectAutoLogout());
     overlay.destroy();
@@ -307,8 +312,8 @@ test("destroying the overlay before initialization skips auto-logout setup", asy
 test("injectAutoLogout stays inactive when logged out", async () => {
     const core = resetCore();
     core.loggedIn = false;
-    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
-    const { injector } = app([utils.provideOidc(params)]);
+    const utils = oidcSpa.withUser(anonymousFactory).withRuntimeConfigs(params).createUtils();
+    const { injector } = app([utils.provideOidc()]);
     const autoLogoutState = runInInjectionContext(injector, () => utils.injectAutoLogout());
     core.ready.resolve();
     await tick();
@@ -322,9 +327,9 @@ test("optional and required requests go through without a token when the user is
     core.loggedIn = false;
     let evaluations = 0;
     const predicateError = new Error("broken predicate");
-    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
+    const utils = oidcSpa.withUser(anonymousFactory).withRuntimeConfigs(params).createUtils();
     const { injector } = app([
-        utils.provideOidc(params),
+        utils.provideOidc(),
         provideHttpClient(
             withInterceptors([
                 utils.createOidcInterceptor({
@@ -390,13 +395,16 @@ for (const failure of ["configs", "core", "callback", "token"] as const) {
                 return oidc;
             };
         }
-        const utils = oidcSpa.withUser(anonymousFactory).createUtils();
-        const errors: unknown[] = [];
-        const { injector } = app([
-            utils.provideOidc(() => {
+        const utils = oidcSpa
+            .withUser(anonymousFactory)
+            .withRuntimeConfigs(() => {
                 if (failure === "configs") throw initializationError;
                 return params;
-            }),
+            })
+            .createUtils();
+        const errors: unknown[] = [];
+        const { injector } = app([
+            utils.provideOidc(),
             provideHttpClient(
                 withInterceptors([utils.createOidcInterceptor({ shouldInjectAccessToken: () => true })])
             ),
@@ -428,13 +436,11 @@ for (const isAsync of [false, true]) {
         const core = resetCore();
         const cause = new Error("config failed");
         const base = oidcSpa.withUser(anonymousFactory);
-        const utils = base.createUtils();
         const getter = () => {
             throw cause;
         };
-        const { injector, initialization } = app([
-            utils.provideOidc(isAsync ? async () => getter() : getter)
-        ]);
+        const utils = base.withRuntimeConfigs(isAsync ? async () => getter() : getter).createUtils();
+        const { injector, initialization } = app([utils.provideOidc()]);
         await initialization.donePromise;
         await tick();
         const oidc = runInInjectionContext(injector, () => utils.injectOidc());
@@ -471,8 +477,8 @@ test(`core initialization failures use the UI error path`, async () => {
         isAuthServerLikelyDown: true
     });
     const base = oidcSpa.withUser(anonymousFactory);
-    const utils = base.createUtils();
-    const { injector, initialization } = app([utils.provideOidc(params)]);
+    const utils = base.withRuntimeConfigs(params).createUtils();
+    const { injector, initialization } = app([utils.provideOidc()]);
     core.ready.resolve();
     await initialization.donePromise;
     await tick();
@@ -494,9 +500,12 @@ for (const issuerUri of ["/realms/demo/", "https://auth.test/realms/demo/"]) {
         core.createOidc = async () => {
             throw error;
         };
-        const utils = oidcSpa.withUser(anonymousFactory).createUtils();
+        const utils = oidcSpa
+            .withUser(anonymousFactory)
+            .withRuntimeConfigs({ mode: "real", issuerUri, clientId: "configured-client" })
+            .createUtils();
         const { injector, initialization } = app([
-            utils.provideOidc({ mode: "real", issuerUri, clientId: "configured-client" }),
+            utils.provideOidc(),
             {
                 provide: Router,
                 useValue: { events: new Subject(), currentNavigation: () => ({ id: 1 }) }
@@ -531,9 +540,9 @@ test(`initial user failure preserves imperative tokens`, async () => {
     const base = oidcSpa.withUser(async () => {
         throw cause;
     });
-    const utils = base.createUtils();
+    const utils = base.withRuntimeConfigs(params).createUtils();
     const { injector, initialization } = app([
-        utils.provideOidc(params),
+        utils.provideOidc(),
         { provide: Router, useValue: { events: new Subject(), currentNavigation: () => ({ id: 1 }) } }
     ]);
     const oidc = runInInjectionContext(injector, () => utils.injectOidc());
@@ -563,11 +572,11 @@ test(`mock user factory and runtime token overrides`, async () => {
             return { name: idTokenClaims.name, suffix: inject(INJECTED_NAME) };
         }
     );
-    const first = base.createUtils();
-    const second = base.createUtils();
-    const a = app([first.provideOidc({ mode: "mock", idTokenClaims_mock: mockClaims("Alice") })]);
-    const b = app([
-        second.provideOidc({
+    const first = base
+        .withRuntimeConfigs({ mode: "mock", idTokenClaims_mock: mockClaims("Alice") })
+        .createUtils();
+    const second = base
+        .withRuntimeConfigs({
             mode: "mock",
             idTokenClaims_mock: mockClaims("Bob"),
             accessToken_mock: "custom",
@@ -576,7 +585,9 @@ test(`mock user factory and runtime token overrides`, async () => {
             issuerUri_mock: "https://other.test",
             clientId_mock: "other"
         })
-    ]);
+        .createUtils();
+    const a = app([first.provideOidc()]);
+    const b = app([second.provideOidc()]);
     const oidcA = runInInjectionContext(a.injector, () => first.injectOidc());
     const oidcB = runInInjectionContext(b.injector, () => second.injectOidc());
     await Promise.all([first.getOidc(), second.getOidc()]);
@@ -601,12 +612,12 @@ test(`mock user factory and runtime token overrides`, async () => {
 test("builder branches are independent and expose one authentication API", async () => {
     const core = resetCore();
     const base = oidcSpa.withUser(() => "Alice");
-    const utils = base.createUtils();
+    const utils = base.withRuntimeConfigs(params).createUtils();
     assert.equal(typeof utils.enforceLoginGuard, "function");
     assert.equal("withNonBlockingRendering" in base, false);
     assert.equal("withAutoLogin" in base, false);
     assert.equal("injectOidcInitializationError" in utils, false);
-    const first = app([utils.provideOidc(params)]);
+    const first = app([utils.provideOidc()]);
     assert.equal(first.initialization.done, true);
     core.ready.resolve();
     await first.initialization.donePromise;
@@ -618,9 +629,11 @@ test("builder branches are independent and expose one authentication API", async
         runInInjectionContext(first.injector, () => utils.injectOidc()).initializationError,
         undefined
     );
-    const other = base.createUtils();
+    const other = base
+        .withRuntimeConfigs({ mode: "mock", isUserInitiallyLoggedIn: false })
+        .createUtils();
     assert.equal("injectOidcInitializationError" in other, false);
-    const second = app([other.provideOidc({ mode: "mock", isUserInitiallyLoggedIn: false })]);
+    const second = app([other.provideOidc()]);
     await second.initialization.donePromise;
     await other.getOidc();
     assert.equal(runInInjectionContext(second.injector, () => other.injectOidc()).isUserLoggedIn, false);
@@ -636,10 +649,11 @@ test("guard waits for user and supplies the target URL to token requests and aut
                     resolveUser = resolve;
                 })
         )
+        .withRuntimeConfigs(params)
         .createUtils();
     const events = new Subject();
     const { injector } = app([
-        utils.provideOidc(params),
+        utils.provideOidc(),
         { provide: Router, useValue: { events, currentNavigation: () => ({ id: 1 }) } }
     ]);
     let allowed = false;
@@ -713,9 +727,10 @@ for (const shouldFail of [false, true]) {
                         rejectUser = reject;
                     })
             )
+            .withRuntimeConfigs(params)
             .createUtils();
         const { injector } = app([
-            utils.provideOidc(params),
+            utils.provideOidc(),
             {
                 provide: Router,
                 useValue: { events: new Subject(), currentNavigation: () => ({ id: 1 }) }
@@ -765,15 +780,15 @@ test("a second Angular instance observes the cached user and subsequent updates"
     const core = resetCore();
     let revision = 0;
     const base = oidcSpa.withUser(() => ({ revision: ++revision }));
-    const first = base.createUtils();
-    app([first.provideOidc(params)]);
+    const first = base.withRuntimeConfigs(params).createUtils();
+    app([first.provideOidc()]);
     core.ready.resolve();
     const sharedOidc = await first.getOidc({ assert: "user logged in" });
     const cachedUser = await sharedOidc.getUser();
 
     core.createOidc = async () => sharedOidc;
-    const utils = base.createUtils();
-    const { injector, initialization } = app([utils.provideOidc(params)]);
+    const utils = base.withRuntimeConfigs(params).createUtils();
+    const { injector, initialization } = app([utils.provideOidc()]);
     await initialization.donePromise;
     await tick();
     const oidc = runInInjectionContext(injector, () => utils.injectOidc({ assert: "user logged in" }));
@@ -790,10 +805,13 @@ for (const event of [
 ]) {
     test(`navigation ${event.constructor.name} clears the token return URL`, async () => {
         const core = resetCore();
-        const utils = oidcSpa.withUser(() => "Alice").createUtils();
+        const utils = oidcSpa
+            .withUser(() => "Alice")
+            .withRuntimeConfigs(params)
+            .createUtils();
         const events = new Subject();
         const { injector, initialization } = app([
-            utils.provideOidc(params),
+            utils.provideOidc(),
             { provide: Router, useValue: { events, currentNavigation: () => ({ id: 1 }) } }
         ]);
         core.ready.resolve();
@@ -811,13 +829,16 @@ for (const event of [
 
 test("only the current navigation handles a persisted pageshow, and only once", async t => {
     const core = resetCore();
-    const utils = oidcSpa.withUser(() => "Alice").createUtils();
+    const utils = oidcSpa
+        .withUser(() => "Alice")
+        .withRuntimeConfigs(params)
+        .createUtils();
     const events = new Subject();
     const first = { id: 1, abort: t.mock.fn() };
     const second = { id: 2, abort: t.mock.fn() };
     let navigation = first;
     const { injector } = app([
-        utils.provideOidc(params),
+        utils.provideOidc(),
         { provide: Router, useValue: { events, currentNavigation: () => navigation } }
     ]);
     core.ready.resolve();
@@ -858,9 +879,9 @@ for (const [current, target, sameUrl] of [
         });
         const core = resetCore();
         core.loggedIn = false;
-        const utils = oidcSpa.withUser(anonymousFactory).createUtils();
+        const utils = oidcSpa.withUser(anonymousFactory).withRuntimeConfigs(params).createUtils();
         const { injector } = app([
-            utils.provideOidc(params),
+            utils.provideOidc(),
             {
                 provide: Router,
                 useValue: { events: new Subject(), currentNavigation: () => ({ id: 1 }) }
@@ -891,7 +912,10 @@ for (const urlUpdateStrategy of ["deferred", "eager"] as const) {
                 });
                 const core = resetCore();
                 core.loggedIn = loggedIn;
-                const utils = oidcSpa.withUser(() => "Alice").createUtils();
+                const utils = oidcSpa
+                    .withUser(() => "Alice")
+                    .withRuntimeConfigs(params)
+                    .createUtils();
                 const { injector } = app([
                     provideLocationMocks(),
                     provideRouter(
@@ -938,7 +962,7 @@ for (const urlUpdateStrategy of ["deferred", "eager"] as const) {
                         ])
                     ),
                     provideHttpClientTesting(),
-                    utils.provideOidc(params)
+                    utils.provideOidc()
                 ]);
                 core.ready.resolve();
                 const router = injector.get(Router);
@@ -997,9 +1021,9 @@ for (const urlUpdateStrategy of ["deferred", "eager"] as const) {
 test("anonymous guard preserves query and fragment in the requested route", async () => {
     const core = resetCore();
     core.loggedIn = false;
-    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
+    const utils = oidcSpa.withUser(anonymousFactory).withRuntimeConfigs(params).createUtils();
     const { injector } = app([
-        utils.provideOidc(params),
+        utils.provideOidc(),
         { provide: Router, useValue: { events: new Subject(), currentNavigation: () => ({ id: 1 }) } }
     ]);
     core.ready.resolve();
@@ -1017,8 +1041,11 @@ for (const loggedIn of [false, true]) {
     test(`assertions and stable imperative object, loggedIn=${loggedIn}`, async () => {
         const core = resetCore();
         core.loggedIn = loggedIn;
-        const utils = oidcSpa.withUser(() => "Alice").createUtils();
-        const { injector, initialization } = app([utils.provideOidc(params)]);
+        const utils = oidcSpa
+            .withUser(() => "Alice")
+            .withRuntimeConfigs(params)
+            .createUtils();
+        const { injector, initialization } = app([utils.provideOidc()]);
         assert.throws(
             () => runInInjectionContext(injector, () => utils.injectOidc({ assert: "user logged in" })),
             /before auth state was established/
@@ -1083,6 +1110,7 @@ test("getOidc can wait before the provider and acquire tokens inside createUser"
             const oidc = await utils.getOidc({ assert: "user logged in" });
             return `User with ${await oidc.getAccessToken()}`;
         })
+        .withRuntimeConfigs(params)
         .createUtils();
     const pending = utils.getOidc({ assert: "user logged in" });
     let settled = false;
@@ -1091,7 +1119,7 @@ test("getOidc can wait before the provider and acquire tokens inside createUser"
     });
     await tick();
     assert.equal(settled, false);
-    const { injector, initialization } = app([utils.provideOidc(params)]);
+    const { injector, initialization } = app([utils.provideOidc()]);
     core.ready.resolve();
     assert.match(await (await pending).getAccessToken(), /^access-token-/);
     await initialization.donePromise;
@@ -1112,8 +1140,9 @@ test("tokens remain available while the user is pending; destroying the app deta
                     resolveUser = resolve;
                 })
         )
+        .withRuntimeConfigs(params)
         .createUtils();
-    const { injector } = app([utils.provideOidc(params)]);
+    const { injector } = app([utils.provideOidc()]);
     const oidc = runInInjectionContext(injector, () => utils.injectOidc());
     core.ready.resolve();
     const imperative = await utils.getOidc({ assert: "user logged in" });
@@ -1135,9 +1164,12 @@ test("tokens remain available while the user is pending; destroying the app deta
 
 test("user-dependent interceptors report the initialization cycle", async () => {
     const core = resetCore();
-    const utils = oidcSpa.withUser(() => firstValueFrom(inject(API).getUser())).createUtils();
+    const utils = oidcSpa
+        .withUser(() => firstValueFrom(inject(API).getUser()))
+        .withRuntimeConfigs(params)
+        .createUtils();
     const { injector, initialization } = app([
-        utils.provideOidc(params),
+        utils.provideOidc(),
         provideHttpClient(
             withInterceptors([
                 utils.createOidcInterceptor({
@@ -1157,14 +1189,21 @@ test("user-dependent interceptors report the initialization cycle", async () => 
 });
 
 test("one active browser app per utils, with fresh state after destruction", async () => {
-    const utils = oidcSpa.withUser(({ idTokenClaims }) => idTokenClaims.name).createUtils();
-    const first = app([utils.provideOidc({ mode: "mock", idTokenClaims_mock: mockClaims("first") })]);
+    const utils = oidcSpa
+        .withUser(({ idTokenClaims }) => idTokenClaims.name)
+        .withRuntimeConfigs(() => ({
+            mode: "mock",
+            idTokenClaims_mock: mockClaims(inject(INJECTED_NAME))
+        }))
+        .createUtils();
+    const first = app([{ provide: INJECTED_NAME, useValue: "first" }, utils.provideOidc()]);
     await first.initialization.donePromise;
     const firstOidc = await utils.getOidc({ assert: "user logged in" });
-    assert.throws(() => app([utils.provideOidc({ mode: "mock" })]), /one active application injector/);
+    assert.equal(await firstOidc.getUser(), "first");
+    assert.throws(() => app([utils.provideOidc()]), /one active application injector/);
     first.injector.destroy();
     const pending = utils.getOidc({ assert: "user logged in" });
-    const second = app([utils.provideOidc({ mode: "mock", idTokenClaims_mock: mockClaims("second") })]);
+    const second = app([{ provide: INJECTED_NAME, useValue: "second" }, utils.provideOidc()]);
     await second.initialization.donePromise;
     const secondOidc = await pending;
     assert.notEqual(firstOidc, secondOidc);
@@ -1179,12 +1218,14 @@ test(`SSR leaves auth pending`, async () => {
         userCalls++;
         return "Alice";
     });
-    const utils = base.createUtils();
-    const { injector, initialization } = app([
-        utils.provideOidc(() => {
+    const utils = base
+        .withRuntimeConfigs(() => {
             configCalls++;
             return params;
-        }),
+        })
+        .createUtils();
+    const { injector, initialization } = app([
+        utils.provideOidc(),
         { provide: PLATFORM_ID, useValue: "server" }
     ]);
     await initialization.donePromise;
@@ -1212,8 +1253,8 @@ test(`SSR leaves auth pending`, async () => {
 test("the first client render matches SSR even when core is already ready", async () => {
     const core = resetCore();
     core.loggedIn = false;
-    const utils = oidcSpa.withUser(anonymousFactory).createUtils();
-    const server = app([utils.provideOidc(params), { provide: PLATFORM_ID, useValue: "server" }]);
+    const utils = oidcSpa.withUser(anonymousFactory).withRuntimeConfigs(params).createUtils();
+    const server = app([utils.provideOidc(), { provide: PLATFORM_ID, useValue: "server" }]);
     const serverOidc = runInInjectionContext(server.injector, () => utils.injectOidc());
     assert.equal(serverOidc.isOidcReady, false);
     assert.equal(core.calls, 0);
@@ -1234,7 +1275,7 @@ test("the first client render matches SSR even when core is already ready", asyn
             return app([
                 { provide: APP_ID, useValue: appId },
                 { provide: DOCUMENT, useValue: browserDocument },
-                utils.provideOidc(params)
+                utils.provideOidc()
             ]);
         } finally {
             globalThis.document = originalDocument;
@@ -1253,11 +1294,14 @@ test("the first client render matches SSR even when core is already ready", asyn
 });
 
 test("SSR runtimes do not capture or release the active browser app", async () => {
-    const utils = oidcSpa.withUser(() => "Alice").createUtils();
-    const browser = app([utils.provideOidc({ mode: "mock" })]);
+    const utils = oidcSpa
+        .withUser(() => "Alice")
+        .withRuntimeConfigs({ mode: "mock" })
+        .createUtils();
+    const browser = app([utils.provideOidc()]);
     const imperative = await utils.getOidc({ assert: "user logged in" });
     const serverApps = [0, 1].map(() =>
-        app([utils.provideOidc({ mode: "mock" }), { provide: PLATFORM_ID, useValue: "server" }])
+        app([utils.provideOidc(), { provide: PLATFORM_ID, useValue: "server" }])
     );
     const serverOidcs = serverApps.map(({ injector }) =>
         runInInjectionContext(injector, () => utils.injectOidc())
@@ -1281,8 +1325,11 @@ test("imperative access rejects outside the browser", async () => {
 test("deeply equal users preserve the signal value without recomputing consumers", async () => {
     const core = resetCore();
     let name = "Alice";
-    const utils = oidcSpa.withUser(() => ({ name, roles: ["member"] })).createUtils();
-    const { injector, initialization } = app([utils.provideOidc(params)]);
+    const utils = oidcSpa
+        .withUser(() => ({ name, roles: ["member"] }))
+        .withRuntimeConfigs(params)
+        .createUtils();
+    const { injector, initialization } = app([utils.provideOidc()]);
     core.ready.resolve();
     await initialization.donePromise;
     await tick();
@@ -1305,8 +1352,11 @@ test("deeply equal users preserve the signal value without recomputing consumers
 });
 
 test("undefined is a valid application user", async () => {
-    const utils = oidcSpa.withUser(() => undefined).createUtils();
-    const { injector, initialization } = app([utils.provideOidc({ mode: "mock" })]);
+    const utils = oidcSpa
+        .withUser(() => undefined)
+        .withRuntimeConfigs({ mode: "mock" })
+        .createUtils();
+    const { injector, initialization } = app([utils.provideOidc()]);
     await initialization.donePromise;
     await tick();
     assert.equal(
@@ -1323,16 +1373,15 @@ for (const failure of ["configs", "user"] as const) {
             .withUser(() => {
                 throw cause;
             })
-            .createUtils();
-        const { injector, initialization } = app([
-            utils.provideOidc(
+            .withRuntimeConfigs(
                 failure === "configs"
                     ? async () => {
                           throw cause;
                       }
                     : params
             )
-        ]);
+            .createUtils();
+        const { injector, initialization } = app([utils.provideOidc()]);
         const oidc = runInInjectionContext(injector, () => utils.injectOidc());
         const getInitializationError = () => oidc.initializationError;
         assert.equal(getInitializationError(), undefined);
@@ -1346,11 +1395,14 @@ for (const failure of ["configs", "user"] as const) {
 
 test("a navigation cancelled before core is ready cannot redirect or install a return URL", async () => {
     const core = resetCore();
-    const utils = oidcSpa.withUser(() => "Alice").createUtils();
+    const utils = oidcSpa
+        .withUser(() => "Alice")
+        .withRuntimeConfigs(params)
+        .createUtils();
     let navigation: { id: number } | null = { id: 1 };
     const events = new Subject();
     const { injector } = app([
-        utils.provideOidc(params),
+        utils.provideOidc(),
         { provide: Router, useValue: { events, currentNavigation: () => navigation } }
     ]);
     const guard = runInInjectionContext(injector, () =>
@@ -1379,6 +1431,13 @@ for (const failure of ["configs", "core", "user"] as const) {
                 if (failure === "user") throw cause;
                 return "Alice";
             })
+            .withRuntimeConfigs(
+                failure === "configs"
+                    ? async () => {
+                          throw cause;
+                      }
+                    : params
+            )
             .createUtils();
         const errors: NavigationError[] = [];
         const alert = t.mock.fn();
@@ -1398,13 +1457,7 @@ for (const failure of ["configs", "core", "user"] as const) {
                     return undefined;
                 })
             ),
-            utils.provideOidc(
-                failure === "configs"
-                    ? async () => {
-                          throw cause;
-                      }
-                    : params
-            )
+            utils.provideOidc()
         ]);
         core.ready.resolve();
         await initialization.donePromise;
@@ -1432,11 +1485,12 @@ test("a navigation cancelled while constructing the user does not surface its er
                     rejectUser = reject;
                 })
         )
+        .withRuntimeConfigs(params)
         .createUtils();
     let navigation: { id: number } | null = { id: 1 };
     const events = new Subject();
     const { injector } = app([
-        utils.provideOidc(params),
+        utils.provideOidc(),
         { provide: Router, useValue: { events, getCurrentNavigation: () => navigation } }
     ]);
     const guard = runInInjectionContext(injector, () =>
