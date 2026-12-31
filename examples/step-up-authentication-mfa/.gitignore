@@ -1,0 +1,12 @@
+.DS_Store
+.env.local
+.env.*.local
+/node_modules/
+/.react-router/
+/build/
+/.vercel/
+/yarn.lock
+/package-lock.json
+/pnpm-lock.yaml
+/todos_*.json
+/dist/

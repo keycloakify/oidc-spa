@@ -1,0 +1,40 @@
+{
+    "name": "oidc-spa_keycloak-js-example",
+    "description": "Migrating from keycloak-js:Keep the familiar [Keycloak](https://www.keycloak.org/) API and adopt oidc-spa's browser security and session management features. This React Router app uses `oidc-spa/keycloak-js` as a drop-in replacement to call an OAuth-protected Express todo API. (16) highlight:src/keycloak.ts",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "concurrently --kill-others \"vite dev\" \"tsx watch server/index.ts --api-only\"",
+        "typecheck": "tsc --noEmit",
+        "build:client": "vite build",
+        "build:server": "tsc --noEmit && esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/index.mjs",
+        "build": "npm run build:client && npm run build:server",
+        "start": "node dist/server/index.mjs"
+    },
+    "dependencies": {
+        "@upstash/redis": "1.39.0",
+        "dotenv": "18.0.9",
+        "express": "5.3.0",
+        "oidc-spa": "next",
+        "react": "19.2.8",
+        "react-dom": "19.2.8",
+        "react-router": "8.5.0",
+        "srvx": "1.0.8",
+        "zod": "4.6.7"
+    },
+    "devDependencies": {
+        "@types/express": "5.0.6",
+        "@types/node": "24.10.0",
+        "@types/react": "19.2.18",
+        "@types/react-dom": "19.2.7",
+        "@vitejs/plugin-react": "6.1.2",
+        "concurrently": "10.0.6",
+        "esbuild": "0.28.2",
+        "tsx": "4.23.15",
+        "typescript": "6.0.3",
+        "vite": "8.2.2"
+    },
+    "engines": {
+        "node": ">=22.22.0"
+    }
+}

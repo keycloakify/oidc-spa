@@ -1,0 +1,30 @@
+{
+    "name": "oidc-spa_tanstack-start-solid-example",
+    "description": "TanStack Start (Solid):The [TanStack Start](https://tanstack.com/start/latest) example, built with [Solid](https://www.solidjs.com/) instead of React. Demonstrates both server functions and API routes for its backend todo API, protected by OAuth 2.0 access tokens with [DPoP](https://datatracker.ietf.org/doc/html/rfc9449) support. Public pages use request-time server rendering; protected pages render in the browser after authentication. (18) highlight:src/routes/_authenticated/todo-list-server-function.tsx",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "vite dev",
+        "build": "vite build && tsc --noEmit",
+        "preview": "vite preview"
+    },
+    "dependencies": {
+        "oidc-spa": "next",
+        "@solidjs/web": "2.0.6",
+        "@tanstack/solid-router": "2.0.0-rc.12",
+        "@tanstack/solid-start": "2.0.0-rc.12",
+        "@upstash/redis": "1.41.1",
+        "solid-js": "2.0.6",
+        "zod": "4.6.7"
+    },
+    "devDependencies": {
+        "@types/node": "26.6.11",
+        "typescript": "7.0.2",
+        "vite": "8.4.0",
+        "@solidjs/vite-plugin": "3.0.1",
+        "nitro": "3.0.261103-rc"
+    },
+    "imports": {
+        "#/*": "./src/*"
+    }
+}

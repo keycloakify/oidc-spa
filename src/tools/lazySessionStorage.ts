@@ -9,11 +9,12 @@ export type LazySessionStorage = {
     removeItem(key: string): void;
     setItem(key: string, value: string): void;
 
-    // Custom method
+    // Custom methods
     persistCurrentStateAndSubsequentChanges: () => void;
+    getIsPersistenceEnabled: () => boolean;
 };
 
-export const SESSION_STORAGE_GLOBAL_PREFIX = `oidc-spa:lazy-session-storage:`;
+const SESSION_STORAGE_GLOBAL_PREFIX = `oidc-spa:lazy-session-storage:`;
 
 export function createLazySessionStorage(params: { storageId: string }): LazySessionStorage {
     const { storageId } = params;
@@ -60,6 +61,9 @@ export function createLazySessionStorage(params: { storageId: string }): LazySes
 
                 storage.setItem(key, value);
             }
+        },
+        getIsPersistenceEnabled() {
+            return isPersistenceEnabled;
         },
         get length() {
             return entries.length;

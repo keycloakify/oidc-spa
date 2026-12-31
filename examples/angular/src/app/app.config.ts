@@ -1,32 +1,37 @@
-import {
-  ApplicationConfig,
-  provideBrowserGlobalErrorListeners,
-  provideZonelessChangeDetection,
-} from '@angular/core';
+import { ApplicationConfig, inject, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
-import { provideRouter } from '@angular/router';
+import {
+  provideRouter,
+  RedirectCommand,
+  Router,
+  withNavigationErrorHandler,
+} from '@angular/router';
+import { OidcInitializationError } from 'oidc-spa/angular';
 import { routes } from './app.routes';
-import { Oidc } from './services/oidc.service';
+import { createOidcInterceptor, provideOidc } from './oidc';
 
 export const appConfig: ApplicationConfig = {
   providers: [
     provideBrowserGlobalErrorListeners(),
-    provideZonelessChangeDetection(),
+    provideRouter(
+      routes,
+      // enforceLoginGuard throws on protected navigation if OIDC initialization failed.
+      // Public pages remain accessible, so show the error and redirect to the home page.
+      withNavigationErrorHandler(({ error }) => {
+        if (error instanceof OidcInitializationError) {
+          alert(error.message);
+          return new RedirectCommand(inject(Router).parseUrl('/'));
+        }
+        return undefined;
+      })
+    ),
     provideHttpClient(
       withInterceptors([
-        Oidc.createBearerInterceptor({
-          shouldInjectAccessToken: (req) =>
-            // NOTE: This is the legacy and familiar pattern but we do not recommend it.
-            // Prefer using per request context token: https://github.com/keycloakify/oidc-spa/blob/c0f13614c59d38e111bf0af6f6b36c71b74018f1/examples/angular-kitchensink/src/app/app.config.ts#L30-L42
-            /^(https:\/\/jsonplaceholder\.typicode\.com)(\/.*)?$/i.test(req.url),
+        createOidcInterceptor({
+          shouldInjectAccessToken: (req) => req.url.startsWith('/api/todos'),
         }),
       ])
     ),
-    provideRouter(routes),
-    Oidc.provide({
-      issuerUri: 'https://phasetwo.oidc-spa.dev/realms/demo-realm',
-      clientId: 'example-app',
-      debugLogs: true,
-    }),
+    provideOidc(),
   ],
 };

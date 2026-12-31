@@ -3,42 +3,63 @@ import { assert } from "../tools/tsafe/assert";
 import { id } from "../tools/tsafe/id";
 import { readExpirationTimeInJwt } from "../tools/readExpirationTimeInJwt";
 import { decodeJwt } from "../tools/decodeJwt";
-import type { Oidc } from "./Oidc";
+import type { OidcTokens, IdTokenClaims } from "./types";
 import { INFINITY_TIME } from "../tools/INFINITY_TIME";
-import { createGetServerDateNow } from "../tools/getServerDateNow";
 import type { Exports_DPoP, Exports_tokenSubstitution } from "./createOidc";
+import { createGetAppServerDateNow } from "../tools/createGetAppServerDateNow";
 
-export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<string, unknown>>(params: {
+export function createOidcClientTsUserToTokens(params: {
     configId: string;
-    decodedIdTokenSchema?: {
-        parse: (decodedIdToken_original: Oidc.Tokens.DecodedIdToken_OidcCoreSpec) => DecodedIdToken;
-    };
-    __unsafe_useIdTokenAsAccessToken: boolean;
-
-    exports_DPoP: Pick<Exports_DPoP, "registerAccessTokenForDPoP"> | undefined;
+    exports_DPoP: Pick<Exports_DPoP, "isEnforced" | "registerAccessTokenForDPoP"> | undefined;
     exports_tokenSubstitution: Pick<Exports_tokenSubstitution, "getTokensPlaceholders"> | undefined;
-
+    validRedirectUri: string;
     log: typeof console.log | undefined;
 }) {
-    const {
-        configId,
-        decodedIdTokenSchema,
-        __unsafe_useIdTokenAsAccessToken,
-        exports_DPoP,
-        exports_tokenSubstitution,
-        log
-    } = params;
+    const { configId, exports_DPoP, exports_tokenSubstitution, validRedirectUri, log } = params;
 
-    function oidcClientTsUserToTokens(params: {
+    let isFirstCall_next = true;
+
+    async function oidcClientTsUserToTokens(params: {
         oidcClientTsUser: OidcClientTsUser;
-        decodedIdToken_previous: DecodedIdToken | undefined;
-        currentGetServerDateNow?: () => number;
-    }): Oidc.Tokens<DecodedIdToken> {
-        const { oidcClientTsUser, decodedIdToken_previous, currentGetServerDateNow } = params;
+        currentGetServerDateNow: (() => number) | undefined;
+    }): Promise<OidcTokens> {
+        const isFirstCall = isFirstCall_next;
 
-        const isFirstInit = decodedIdToken_previous === undefined;
+        isFirstCall_next = false;
+
+        const { oidcClientTsUser, currentGetServerDateNow } = params;
 
         const accessToken = oidcClientTsUser.access_token;
+
+        const { isAccessTokenDPoPBound, isRefreshTokenDPoPBound } = (() => {
+            if (exports_DPoP === undefined) {
+                return { isAccessTokenDPoPBound: false, isRefreshTokenDPoPBound: false };
+            }
+
+            const { token_type } = oidcClientTsUser;
+
+            switch (typeof token_type === "string" ? token_type.toLowerCase() : undefined) {
+                case "dpop":
+                    return { isAccessTokenDPoPBound: true, isRefreshTokenDPoPBound: true };
+                case "bearer": {
+                    if (exports_DPoP.isEnforced) {
+                        throw new Error(
+                            "oidc-spa: DPoP is enforced but the IdP issued a Bearer access token."
+                        );
+                    }
+
+                    log?.("The IdP issued a Bearer access token despite the DPoP proof.");
+
+                    // The IdP may have ignored the proof or bound only the refresh token
+                    // (RFC 9449, section 5). Keep sending proofs on renewal in either case.
+                    return { isAccessTokenDPoPBound: false, isRefreshTokenDPoPBound: undefined };
+                }
+                default:
+                    throw new Error(
+                        'oidc-spa: Expected token_type "DPoP" or "Bearer" in the token response.'
+                    );
+            }
+        })();
 
         const refreshToken = oidcClientTsUser.refresh_token;
 
@@ -46,72 +67,30 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
 
         assert(idToken !== undefined, "No id token provided by the oidc server");
 
-        const decodedIdToken_original = decodeJwt<Oidc.Tokens.DecodedIdToken_OidcCoreSpec>(idToken);
+        const idTokenClaims = decodeJwt<IdTokenClaims>(idToken);
 
-        if (isFirstInit) {
-            log?.(
-                [
-                    `Decoded ID token`,
-                    decodedIdTokenSchema === undefined ? "" : " before `decodedIdTokenSchema.parse()`\n",
-                    JSON.stringify(decodedIdToken_original, null, 2)
-                ].join("")
-            );
+        if (isFirstCall) {
+            log?.([`Decoded ID token`, JSON.stringify(idTokenClaims, null, 2)].join(""));
         }
 
-        const decodedIdToken = (() => {
-            let decodedIdToken: DecodedIdToken;
+        const token_iat = (() => {
+            let iat: number | undefined;
 
-            if (decodedIdTokenSchema !== undefined) {
-                decodedIdToken = decodedIdTokenSchema.parse(decodedIdToken_original);
-
-                if (isFirstInit) {
-                    log?.(
-                        [
-                            "Decoded ID token after `decodedIdTokenSchema.parse()`\n",
-                            JSON.stringify(decodedIdToken, null, 2)
-                        ].join("")
-                    );
-                }
-            } else {
-                // @ts-expect-error
-                decodedIdToken = decodedIdToken_original;
-            }
-
-            if (
-                decodedIdToken_previous !== undefined &&
-                JSON.stringify(decodedIdToken) === JSON.stringify(decodedIdToken_previous)
-            ) {
-                // NOTE: For stable ref, prevent re-render for component that would memoize
-                return decodedIdToken_previous;
-            }
-
-            return decodedIdToken;
-        })();
-
-        const issuedAtTime_fromToken = (() => {
-            let id_token_iat = (() => {
-                let iat: number | undefined;
-
+            if (oidcClientTsUser.__oidc_spa_tokenResponse["id_token"] === undefined) {
                 try {
-                    // A refresh response may retain the original ID token instead of issuing a new one.
-                    const claims =
-                        oidcClientTsUser.__oidc_spa_tokenResponse["id_token"] === undefined
-                            ? decodeJwt<Record<string, unknown>>(accessToken)
-                            : decodedIdToken_original;
-                    const iat_claimValue = toNumber(claims.iat);
-                    iat = iat_claimValue;
+                    iat = toNumber(decodeJwt(accessToken).iat);
                 } catch {
-                    iat = undefined;
-                }
-
-                if (iat === undefined) {
                     return undefined;
                 }
+            } else {
+                try {
+                    iat = toNumber(idTokenClaims.iat);
+                } catch {
+                    return undefined;
+                }
+            }
 
-                return iat;
-            })();
-
-            if (id_token_iat === undefined) {
+            if (iat === undefined) {
                 return undefined;
             }
 
@@ -128,12 +107,12 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
                 let access_token_exp: number;
 
                 try {
-                    const decodedAccessToken = decodeJwt<Record<string, unknown>>(accessToken);
+                    const accessTokenClaims = decodeJwt<Record<string, unknown>>(accessToken);
 
-                    assert(decodedAccessToken instanceof Object);
+                    assert(accessTokenClaims instanceof Object);
 
-                    const iat = toNumber(decodedAccessToken["iat"]);
-                    const exp = toNumber(decodedAccessToken["exp"]);
+                    const iat = toNumber(accessTokenClaims["iat"]);
+                    const exp = toNumber(accessTokenClaims["exp"]);
 
                     assert(iat !== undefined);
                     assert(exp !== undefined);
@@ -148,96 +127,96 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
 
                 const builtin_skew_sec = access_token_expires_in - expires_in;
 
-                id_token_iat += builtin_skew_sec;
+                iat += builtin_skew_sec;
             }
 
-            return id_token_iat * 1000;
+            return iat;
         })();
 
-        const getServerDateNow =
-            issuedAtTime_fromToken === undefined
-                ? currentGetServerDateNow ?? (() => Date.now())
-                : createGetServerDateNow({
-                      issuedAtTime_local: oidcClientTsUser.__oidc_spa_localTimeWhenTokenIssued,
-                      issuedAtTime: issuedAtTime_fromToken
-                  });
-        // Relative lifetimes must start in the same server clock used to check expiration.
-        const issuedAtTime =
-            issuedAtTime_fromToken ??
-            getServerDateNow() - (Date.now() - oidcClientTsUser.__oidc_spa_localTimeWhenTokenIssued);
+        const getServerDateNow = await (async (): Promise<() => number> => {
+            const { __oidc_spa_localTimeWhenTokenIssued } = oidcClientTsUser;
 
-        const tokens_common: Oidc.Tokens.Common<DecodedIdToken> = {
-            ...(__unsafe_useIdTokenAsAccessToken
-                ? {
-                      accessToken: idToken,
-                      accessTokenExpirationTime: (() => {
-                          const expirationTime = readExpirationTimeInJwt(idToken);
+            if (__oidc_spa_localTimeWhenTokenIssued === null) {
+                const getAppServerDatNow = await createGetAppServerDateNow({
+                    urlToSendHeadRequestTo: validRedirectUri
+                });
+                return getAppServerDatNow ?? (() => Date.now());
+            }
 
-                          assert(
-                              expirationTime !== undefined,
-                              "Failed to get id token expiration time while trying to substitute the access token by the id token"
-                          );
+            if (token_iat === undefined) {
+                return currentGetServerDateNow ?? (() => Date.now());
+            }
 
-                          return expirationTime;
-                      })()
-                  }
-                : {
-                      accessToken,
-                      accessTokenExpirationTime: (() => {
-                          read_from_jwt: {
-                              const expirationTime = readExpirationTimeInJwt(accessToken);
+            const offset = token_iat * 1_000 - __oidc_spa_localTimeWhenTokenIssued;
 
-                              if (expirationTime === undefined) {
-                                  break read_from_jwt;
-                              }
+            return () => Date.now() + offset;
+        })();
 
-                              return expirationTime;
-                          }
+        const issuedAtTime = (() => {
+            if (token_iat !== undefined) {
+                return token_iat * 1_000;
+            }
 
-                          read_from_token_response_expires_at: {
-                              const expires_at = toNumber(
-                                  oidcClientTsUser.__oidc_spa_tokenResponse["expires_at"]
-                              );
+            const localIssuedAt = oidcClientTsUser.__oidc_spa_localTimeWhenTokenIssued;
+            const elapsed = localIssuedAt === null ? 0 : Date.now() - localIssuedAt;
 
-                              if (expires_at === undefined) {
-                                  break read_from_token_response_expires_at;
-                              }
+            // Relative lifetimes must start in the same server clock used to check expiration.
+            return getServerDateNow() - elapsed;
+        })();
 
-                              return expires_at * 1000;
-                          }
+        const tokens_common: OidcTokens.Common = {
+            accessToken,
+            isAccessTokenDPoPBound,
+            accessTokenExpirationTime: (() => {
+                read_from_jwt: {
+                    const expirationTime = readExpirationTimeInJwt(accessToken);
 
-                          read_from_token_response_expires_in: {
-                              const expires_in = toNumber(
-                                  oidcClientTsUser.__oidc_spa_tokenResponse["expires_in"]
-                              );
+                    if (expirationTime === undefined) {
+                        break read_from_jwt;
+                    }
 
-                              if (expires_in === undefined) {
-                                  break read_from_token_response_expires_in;
-                              }
+                    return expirationTime;
+                }
 
-                              return issuedAtTime + expires_in * 1_000;
-                          }
+                read_from_token_response_expires_at: {
+                    const expires_at = toNumber(oidcClientTsUser.__oidc_spa_tokenResponse["expires_at"]);
 
-                          assert(false, "Failed to get access token expiration time");
-                      })()
-                  }),
+                    if (expires_at === undefined) {
+                        break read_from_token_response_expires_at;
+                    }
+
+                    return expires_at * 1000;
+                }
+
+                read_from_token_response_expires_in: {
+                    const expires_in = toNumber(oidcClientTsUser.__oidc_spa_tokenResponse["expires_in"]);
+
+                    if (expires_in === undefined) {
+                        break read_from_token_response_expires_in;
+                    }
+
+                    return issuedAtTime + expires_in * 1_000;
+                }
+
+                assert(false, "Failed to get access token expiration time");
+            })(),
             idToken,
-            decodedIdToken,
-            decodedIdToken_original,
+            idTokenClaims,
             issuedAtTime,
             getServerDateNow
         };
 
-        const tokens: Oidc.Tokens<DecodedIdToken> =
+        const tokens: OidcTokens =
             refreshToken === undefined
-                ? id<Oidc.Tokens.WithoutRefreshToken<DecodedIdToken>>({
+                ? id<OidcTokens.WithoutRefreshToken>({
                       ...tokens_common,
                       hasRefreshToken: false
                   })
-                : id<Oidc.Tokens.WithRefreshToken<DecodedIdToken>>({
+                : id<OidcTokens.WithRefreshToken>({
                       ...tokens_common,
                       hasRefreshToken: true,
                       refreshToken,
+                      isRefreshTokenDPoPBound,
                       refreshTokenExpirationTime: (() => {
                           for (const propertyName of [
                               "refresh_expires_at",
@@ -294,8 +273,11 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
         if (exports_DPoP !== undefined) {
             exports_DPoP.registerAccessTokenForDPoP({
                 configId,
-                accessToken: tokens.accessToken,
-                getServerDateNow
+                tokens: {
+                    accessToken,
+                    isAccessTokenDPoPBound,
+                    getServerDateNow: () => tokens.getServerDateNow()
+                }
             });
         }
 
@@ -311,7 +293,7 @@ export function createOidcClientTsUserToTokens<DecodedIdToken extends Record<str
         }
 
         if (
-            isFirstInit &&
+            isFirstCall &&
             tokens.hasRefreshToken &&
             tokens.refreshTokenExpirationTime !== undefined &&
             tokens.refreshTokenExpirationTime < tokens.accessTokenExpirationTime

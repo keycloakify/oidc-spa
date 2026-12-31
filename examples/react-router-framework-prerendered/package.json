@@ -1,0 +1,43 @@
+{
+    "name": "oidc-spa_react-router-framework-prerendered-example",
+    "description": "React Router Framework with Prerendering:A complementary example showing how to [prerender public pages](https://reactrouter.com/start/framework/rendering#static-pre-rendering) at build time for static hosting or CDN delivery. Public pages display their content without waiting for JavaScript, and remain readable when it is disabled. This approach can be combined with either React Router Framework example: `ssr: false` or [API-only mode](https://reactrouter.com/start/framework/rendering#api-only-mode-unstable). (7) highlight:react-router.config.ts",
+    "private": true,
+    "type": "module",
+    "scripts": {
+        "dev": "concurrently --kill-others \"react-router dev\" \"tsx watch server/index.ts --api-only\"",
+        "build:client": "react-router build",
+        "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --packages=external --outfile=dist/server/index.mjs",
+        "build": "npm run build:client && npm run build:server",
+        "typecheck": "react-router typegen && tsc --noEmit",
+        "start": "node dist/server/index.mjs"
+    },
+    "dependencies": {
+        "@trpc/client": "11.32.2",
+        "@trpc/server": "11.32.2",
+        "@upstash/redis": "1.41.1",
+        "dotenv": "18.0.10",
+        "express": "5.3.0",
+        "oidc-spa": "next",
+        "react": "19.3.1",
+        "react-dom": "19.3.1",
+        "react-router": "8.5.3",
+        "srvx": "1.0.8",
+        "zod": "4.6.7"
+    },
+    "devDependencies": {
+        "@react-router/dev": "8.5.3",
+        "@react-router/fs-routes": "8.5.3",
+        "@types/express": "5.0.6",
+        "@types/node": "26.6.11",
+        "@types/react": "19.3.3",
+        "@types/react-dom": "19.3.0",
+        "concurrently": "10.0.7",
+        "esbuild": "0.28.2",
+        "tsx": "4.23.15",
+        "typescript": "7.0.2",
+        "vite": "8.4.0"
+    },
+    "engines": {
+        "node": ">=22.22.0"
+    }
+}

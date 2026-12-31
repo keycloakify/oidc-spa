@@ -1,38 +1,28 @@
-import { useOidc } from "#/oidc";
+import { useAutoLogout } from "#/oidc";
+import { useRouter } from "@tanstack/react-router";
 
 /** See: https://docs.oidc-spa.dev/auto-logout */
 export function AutoLogoutWarningOverlay() {
-    const { autoLogoutState } = useOidc();
+    const router = useRouter();
+
+    const autoLogoutState = useAutoLogout({
+        warnUserSecondsBeforeAutoLogout: 30,
+        returnToUrl: () =>
+            router.buildLocation({
+                to: "/inactivity-logout",
+                search: { return_url: location.href }
+            }).href
+    });
 
     if (!autoLogoutState.shouldDisplayWarning) {
         return null;
     }
 
     return (
-        <div
-            // Full screen overlay, blurred background
-            style={{
-                position: "fixed",
-                top: 0,
-                left: 0,
-                right: 0,
-                bottom: 0,
-                backgroundColor: "rgba(0,0,0,0.5)",
-                backdropFilter: "blur(10px)",
-                display: "flex",
-                justifyContent: "center",
-                alignItems: "center",
-                zIndex: 1000,
-                color: "white"
-            }}
-        >
+        <div className="session-overlay">
             <div>
-                <p>Are you still there?</p>
-                <p>You will be logged out in {autoLogoutState.secondsLeftBeforeAutoLogout}</p>
-                {/* NOTE: You can configure how long before autoLogout we start displaying
-                        this warning by providing `startCountdownSecondsBeforeAutoLogout` 
-                        to bootstrapOidc()
-                    */}
+                <h2>Are you still there?</h2>
+                <p>You will be logged out in {autoLogoutState.secondsLeftBeforeAutoLogout} seconds.</p>
             </div>
         </div>
     );
