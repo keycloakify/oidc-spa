@@ -7,7 +7,13 @@ import Home from "./pages/Home";
 import InactivityLogout from "./pages/InactivityLogout";
 import NotFound from "./pages/NotFound";
 
-const LoginRequired = withLoginEnforced({ component: Outlet });
+const LoginRequired = withLoginEnforced({
+    component: () => <Outlet />,
+    pendingComponent: () => null,
+    errorComponent: ({ oidcInitializationError }) => (
+        <p role="alert">Authentication failed: {oidcInitializationError.toString()}</p>
+    )
+});
 
 const TodoListTrpc = lazy(() => import("./pages/TodoListTrpc"));
 const TodoListApi = lazy(() => import("./pages/TodoListApi"));
