@@ -1,4 +1,3 @@
-import { existsSync } from "node:fs";
 import type { TodosStore } from "./port.js";
 
 export function createNodeFsTodoStore(params: { dirPath: string }): TodosStore {
@@ -21,35 +20,22 @@ export function createNodeFsTodoStore(params: { dirPath: string }): TodosStore {
 
             const fs = await prFs;
 
-            if (!existsSync(filePath)) {
-                await todosStore.updateTodos({
-                    userId,
-                    todos: [
-                        { id: 1, name: "Get groceries" },
-                        { id: 2, name: "Buy a new phone" }
-                    ]
-                });
+            try {
+                return JSON.parse((await fs.readFile(filePath)).toString("utf8"));
+            } catch (error) {
+                if ((error as NodeJS.ErrnoException).code !== "ENOENT") {
+                    throw error;
+                }
+
+                const todos = [
+                    { id: 1, name: "Get groceries" },
+                    { id: 2, name: "Buy a new phone" }
+                ];
+
+                await todosStore.updateTodos({ userId, todos });
+
+                return todos;
             }
-
-            return JSON.parse(await fs.readFile(filePath, "utf8"));
-        },
-        readAllTodos: async () => {
-            const fs = await prFs;
-            const files = await fs.readdir(dirPath, { withFileTypes: true });
-            const userIds = files
-                .filter(
-                    file =>
-                        file.isFile() && file.name.startsWith("todos_") && file.name.endsWith(".json")
-                )
-                .map(file => decodeURIComponent(file.name.slice("todos_".length, -".json".length)))
-                .sort();
-
-            return Promise.all(
-                userIds.map(async userId => ({
-                    userId,
-                    todos: await todosStore.readTodos({ userId })
-                }))
-            );
         },
         updateTodos: async ({ userId, todos }) => {
             const fs = await prFs;

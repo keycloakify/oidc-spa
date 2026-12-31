@@ -44,8 +44,8 @@ It wraps the full Authorization Code + PKCE flow in a high-level API so you can 
 The Framework-Agnostic Adapter:
 
 ```ts
-import { oidcSpa } from "oidc-spa/framework-agnostic";
-import { oidcEarlyInit } from "oidc-spa";
+import { oidcSpa } from "oidc-spa/client";
+import { oidcEarlyInit } from "oidc-spa/entrypoint";
 import { z } from "zod"; // 59 KB min+gzip, but it's optional.
 
 // Call this only if you don't use oidc-spa's Vite plugin.
@@ -122,7 +122,7 @@ if (shouldLoadApp) {
 }
 ```
 
-For a complete app using this adapter with Vue and Vue Router, see
+For a complete app using this adapter with React Router and manual early initialization, see
 the [framework-agnostic example](examples/framework-agnostic).
 
 Higher-level adapters are available for React, Vue, and Angular. See the

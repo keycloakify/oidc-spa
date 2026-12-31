@@ -27,8 +27,8 @@ configureAutoLogout: (params: {
 };
 ```
 
-The [framework-agnostic Vue example](examples/framework-agnostic/src/components/AutoLogoutWarningOverlay.vue)
-illustrates how an app with its own reactive state could use the imperative API.
+The [framework-agnostic example](examples/framework-agnostic/src/components/AutoLogoutWarningOverlay.tsx)
+uses the imperative API in React. A Vue app could use the proposed API like this.
 
 ```ts
 if (oidc.isUserLoggedIn) {

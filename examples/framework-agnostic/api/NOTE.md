@@ -3,7 +3,7 @@ Keep only function entry points here; the shared backend code lives in `../serve
 
 `index-vercel.ts` exports an object with a standard `fetch(request): Promise<Response>`
 method. It calls `../server/handlers/index.ts` with `doServeClient: false`, sharing
-the Express and tRPC handlers with local development and self hosting. Vercel manages
+the Express handler with local development and self hosting. Vercel manages
 incoming requests; this module does not call `listen()` or import `../server/index.ts`.
 
 [`../vercel.json`](../vercel.json) configures the typecheck and frontend build,

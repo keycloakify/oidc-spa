@@ -160,7 +160,6 @@ main {
 
 .example-links {
     display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 1rem;
     margin-top: 2rem;
 }
@@ -292,20 +291,6 @@ main {
     border-radius: 10px;
     text-align: center;
 }
-.todo-group {
-    margin-top: 2.5rem;
-}
-.todo-group h2 {
-    overflow-wrap: anywhere;
-}
-.todo-group code {
-    color: var(--muted);
-    font-size: 0.8125rem;
-    font-weight: 400;
-}
-.todo-group .todo-list {
-    margin-top: 1rem;
-}
 
 dl {
     display: grid;
@@ -378,9 +363,6 @@ p[role="alert"] {
     }
     h1 {
         font-size: 1.75rem;
-    }
-    .example-links {
-        grid-template-columns: 1fr;
     }
     dl {
         grid-template-columns: 1fr;

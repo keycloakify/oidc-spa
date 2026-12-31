@@ -1,8 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
+import { initOidc } from "./oidc";
 import { App } from "./App";
-import "./styles.css";
+
+await initOidc();
 
 createRoot(document.getElementById("root")!).render(
     <StrictMode>

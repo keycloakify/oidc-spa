@@ -1,8 +1,11 @@
 import { Link, NavLink } from "react-router";
 import { createKeycloakUtils, isKeycloak } from "oidc-spa/keycloak-utils";
-import { useOidc } from "~/oidc";
+import { assert } from "tsafe";
+import { getOidcSync, useUser } from "~/oidc";
 
 export function AppHeader() {
+    const { isUserLoggedIn } = getOidcSync();
+
     return (
         <header className="app-header">
             <div className="header-inner">
@@ -16,29 +19,23 @@ export function AppHeader() {
                     <NavLink to="/todo-list">Todos</NavLink>
                 </nav>
                 <div className="actions">
-                    <AuthButtons />
+                    {isUserLoggedIn ? <AuthButtonsLoggedIn /> : <AuthButtonsNotLoggedIn />}
                 </div>
             </div>
         </header>
     );
 }
 
-function AuthButtons() {
-    const oidc = useOidc();
-
-    if (!oidc.isOidcReady) {
-        return null;
-    }
-
-    return oidc.isUserLoggedIn ? <AuthButtonsLoggedIn /> : <AuthButtonsNotLoggedIn />;
-}
-
 function AuthButtonsLoggedIn() {
-    const { user, logout } = useOidc({ assert: "user logged in" });
+    const oidc = getOidcSync();
+    assert(oidc.isUserLoggedIn);
+
+    const user = useUser();
+    const { logout } = oidc;
 
     return (
         <>
-            <span className="avatar">
+            <Link to="/account" className="avatar" aria-label="Open your account">
                 {/* The avatar URL comes from the configured identity provider. */}
                 <img
                     src={user.avatarImgUrl}
@@ -46,7 +43,7 @@ function AuthButtonsLoggedIn() {
                     width={32}
                     height={32}
                 />
-            </span>
+            </Link>
             <button type="button" onClick={() => logout()}>
                 Logout
             </button>
@@ -55,20 +52,30 @@ function AuthButtonsLoggedIn() {
 }
 
 function AuthButtonsNotLoggedIn() {
-    const { login, issuerUri } = useOidc({ assert: "user not logged in" });
+    const oidc = getOidcSync();
+    assert(!oidc.isUserLoggedIn);
+
+    const { login, issuerUri, initializationError } = oidc;
 
     const keycloakUtils = isKeycloak({ issuerUri }) ? createKeycloakUtils({ issuerUri }) : undefined;
 
     return (
         <>
-            <button type="button" className="button-primary" onClick={() => login({})}>
+            <button
+                type="button"
+                className="button-primary"
+                disabled={initializationError !== undefined}
+                onClick={() => login({ doesCurrentHrefEnforceLogin: false })}
+            >
                 Login
             </button>
             {keycloakUtils !== undefined && (
                 <button
                     type="button"
+                    disabled={initializationError !== undefined}
                     onClick={() =>
                         login({
+                            doesCurrentHrefEnforceLogin: false,
                             transformAuthorizationUrl: keycloakUtils.transformAuthorizationUrl_register
                         })
                     }

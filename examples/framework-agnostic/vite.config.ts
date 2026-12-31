@@ -1,10 +1,8 @@
 import { defineConfig } from "vite";
-import vue from "@vitejs/plugin-vue";
-import { oidcSpa } from "oidc-spa/vite-plugin";
+import react from "@vitejs/plugin-react";
 
 export default defineConfig({
     server: {
-        host: "app.localhost",
         port: 3000,
         strictPort: true,
         proxy: {
@@ -15,12 +13,7 @@ export default defineConfig({
             }
         }
     },
-    plugins: [
-        oidcSpa({
-            browserRuntimeFreeze: { enabled: true },
-            DPoP: { enabled: true, mode: "auto" }
-        }),
-        vue()
-    ],
+    plugins: [react()],
+    resolve: { tsconfigPaths: true },
     build: { outDir: "dist/client" }
 });
