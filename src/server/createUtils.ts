@@ -459,21 +459,19 @@ export function createUtils<AccessTokenClaims>(params: {
                                 {
                                     const { expectedAudience } = runtimeConfigs.accessTokenValidation;
 
-                                    const audiences =
-                                        accessTokenClaims_original.aud instanceof Array
-                                            ? accessTokenClaims_original.aud
-                                            : [accessTokenClaims_original.aud];
+                                    const { aud } = accessTokenClaims_original;
+                                    const audiences = aud instanceof Array ? aud : [aud];
 
-                                    if (!audiences.includes(expectedAudience)) {
+                                    if (aud === undefined || !audiences.includes(expectedAudience)) {
                                         return id<ValidateAndGetAccessTokenClaims.ReturnType.Errored>({
                                             isSuccess: false,
                                             recommendedHttpErrorStatusCode: 401,
-                                            debugErrorMessage: [
-                                                `Not expected audience, got aud claim ${JSON.stringify(
-                                                    accessTokenClaims_original.aud
-                                                )}`,
-                                                `but expected "${expectedAudience}".`
-                                            ].join(" ")
+                                            debugErrorMessage:
+                                                aud === undefined
+                                                    ? `Missing aud claim in access token. Expected audience "${expectedAudience}".`
+                                                    : `Not expected audience, got aud claim ${JSON.stringify(
+                                                          aud
+                                                      )} but expected "${expectedAudience}".`
                                         });
                                     }
                                 }
@@ -989,7 +987,7 @@ export function createUtils<AccessTokenClaims>(params: {
 
 type AccessTokenClaims_JWTPayload = {
     iss: string;
-    aud: string | string[];
+    aud?: string | string[];
     exp: number;
     cnf?: AccessTokenClaims_specs["cnf"];
 };
@@ -1015,7 +1013,7 @@ const zAccessTokenClaims_JWTPayload = (() => {
 
     const zTargetType = z.object({
         iss: z.string(),
-        aud: z.union([z.string(), z.array(z.string())]),
+        aud: z.union([z.string(), z.array(z.string())]).optional(),
         exp: z.number(),
         cnf: zCnf.optional()
     });
